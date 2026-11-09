@@ -10,6 +10,7 @@ import 'blocs/auth/auth_state.dart';
 import 'blocs/tracking/tracking_bloc.dart';
 import 'blocs/tracking/tracking_event.dart';
 import 'commons/reusables/app_lifecycle_guard.dart';
+import 'commons/reusables/connection_warning_overlay.dart';
 import 'commons/services/environment_config.dart';
 import 'commons/services/shared_prefs_storage_service.dart';
 import 'commons/services/api_client.dart';
@@ -147,11 +148,14 @@ class MyApp extends StatelessWidget {
             // Enhanced error boundary for gesture-related errors
             child: _AppLifecycleGuardWrapper(
               child: _GestureErrorWrapper(
-                child:
-                    child ??
-                    const Scaffold(
-                      body: Center(child: CircularProgressIndicator()),
-                    ),
+                // Persistent "no internet" / "no server" warning over every screen.
+                child: ConnectionWarningOverlay(
+                  child:
+                      child ??
+                      const Scaffold(
+                        body: Center(child: CircularProgressIndicator()),
+                      ),
+                ),
               ),
             ),
           );

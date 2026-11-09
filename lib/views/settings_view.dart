@@ -12,6 +12,7 @@ import '../commons/services/app_config.dart';
 import '../commons/services/environment_config.dart';
 import '../commons/services/shared_prefs_storage_service.dart';
 import 'profile_view.dart';
+import 'privacy_policy_view.dart';
 
 class SettingsView extends StatefulWidget {
   const SettingsView({super.key});
@@ -423,6 +424,21 @@ class _SettingsViewState extends State<SettingsView> {
               trailing: const Icon(Icons.chevron_right),
               onTap: () {
                 _showAboutDialog();
+              },
+            ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.privacy_tip),
+              title: const Text('Privacy Policy'),
+              subtitle: const Text('How we collect and use your data'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const PrivacyPolicyView(),
+                  ),
+                );
               },
             ),
             const Divider(),
