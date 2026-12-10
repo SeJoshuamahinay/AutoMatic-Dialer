@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:persistent_bottom_nav_bar/persistent_bottom_nav_bar.dart';
-import 'front_end_view.dart';
-import 'hardcore_view.dart';
+import 'bucket_list_view.dart';
 import 'search_loan_view.dart';
 import 'dashboard_view.dart';
 import 'local_messages_view.dart';
@@ -25,8 +24,8 @@ class _MainNavigationViewState extends State<MainNavigationView> {
 
   List<Widget> _buildScreens() {
     return [
-      const FrontEndView(),
-      const HardcoreView(),
+      const BucketListView.frontend(),
+      const BucketListView.hardcore(),
       const DashboardView(),
       const SearchLoanView(),
       const LocalMessagesView(),

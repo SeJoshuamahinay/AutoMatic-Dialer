@@ -40,7 +40,7 @@ class LoanCardActionsMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return PopupMenuButton<_LoanCardAction>(
-      tooltip: 'Actions',
+      tooltip: 'More actions',
       offset: const Offset(0, 42),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       onSelected: (action) {
@@ -148,7 +148,7 @@ class LoanCardActionsMenu extends StatelessWidget {
           shape: BoxShape.circle,
           border: Border.all(color: themeColor.withValues(alpha: 0.2)),
         ),
-        child: Icon(Icons.add, size: 22, color: themeColor),
+        child: Icon(Icons.more_vert, size: 22, color: themeColor),
       ),
     );
   }

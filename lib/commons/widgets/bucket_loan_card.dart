@@ -7,9 +7,7 @@ import 'package:lenderly_dialer/commons/widgets/loan_card_actions_menu.dart';
 /// Extracted so Flutter can skip rebuilds for unchanged items.
 class BucketLoanCard extends StatelessWidget {
   final DialerLoanRecord record;
-  final int index;
-  final Color themeColor;
-  final Color secondaryColor;
+  final Color accent;
   final VoidCallback onViewDetails;
   final VoidCallback onFollowUp;
   final VoidCallback? onCallPhone;
@@ -20,9 +18,7 @@ class BucketLoanCard extends StatelessWidget {
   const BucketLoanCard({
     super.key,
     required this.record,
-    required this.index,
-    required this.themeColor,
-    required this.secondaryColor,
+    required this.accent,
     required this.onViewDetails,
     required this.onFollowUp,
     this.onCallPhone,
@@ -50,183 +46,310 @@ class BucketLoanCard extends StatelessWidget {
     }
   }
 
+
+  static const _green = Color(0xFF16A34A);
+  static const _ink = Color(0xFF0F172A);
+  static const _muted = Color(0xFF64748B);
+
+  /// "JUAN DELA CRUZ" -> "Juan Dela Cruz"
+  static String _titleCase(String s) => s
+      .toLowerCase()
+      .split(RegExp(r'\s+'))
+      .where((w) => w.isNotEmpty)
+      .map((w) => w[0].toUpperCase() + w.substring(1))
+      .join(' ');
+
+  static String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    if (parts.isEmpty) return '?';
+    final first = parts.first[0];
+    final last = parts.length > 1 ? parts.last[0] : '';
+    return (first + last).toUpperCase();
+  }
+
+  /// Amber under 30 days, orange under 90, red at 90+.
+  static Color _severity(int days) => days >= 90
+      ? const Color(0xFFDC2626)
+      : days >= 30
+      ? const Color(0xFFEA580C)
+      : const Color(0xFFD97706);
+
   @override
   Widget build(BuildContext context) {
     final r = record;
-    final hasLastFollowUp = r.lastLafuDate != null;
-    final lastFollowUpSubject = (r.lastLafuSubject ?? '').trim();
-    final avatarBg = themeColor.withValues(alpha: 0.15);
-    final avatarFg = themeColor;
+    final dialable = onCallPhone != null || onCallMobile != null;
+    final subject = (r.lastLafuSubject ?? '').trim();
+    final sev = _severity(r.arrearsDays);
+    final subline = [
+      r.accountNumber,
+      if ((r.borrowerCity ?? '').isNotEmpty) r.borrowerCity!,
+    ].join(' · ');
 
-    return RepaintBoundary(
-      child: Card(
-        margin: EdgeInsets.zero,
-        elevation: 2,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        color: r.hasValidPhone ? Colors.white : Colors.grey.shade50,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onViewDetails,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 18,
-                      backgroundColor: avatarBg,
-                      child: Text(
-                        '${index + 1}',
-                        style: TextStyle(
-                          color: avatarFg,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
+    final card = Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onViewDetails,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          padding: const EdgeInsets.fromLTRB(16, 14, 8, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CircleAvatar(
+                    radius: 22,
+                    backgroundColor: accent.withValues(alpha: 0.12),
+                    child: Text(
+                      _initials(r.fullName),
+                      style: TextStyle(
+                        color: accent,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _titleCase(r.fullName),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 16,
+                            color: _ink,
+                          ),
                         ),
-                      ),
+                        const SizedBox(height: 2),
+                        Text(
+                          subline,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13, color: _muted),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            r.fullName.toUpperCase(),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if ((r.borrowerCity ?? '').isNotEmpty)
-                            Text(
-                              r.borrowerCity!,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: themeColor,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          Text(
-                            r.accountNumber,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey.shade600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Column(
+                  ),
+                  const SizedBox(width: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
                           _fAmt(r.outstandingBalance),
                           style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: Colors.red,
-                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 16,
+                            color: _ink,
                           ),
                         ),
-                        Text(
-                          '${r.arrearsDays} days overdue',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.orange.shade700,
-                          ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          'Outstanding',
+                          style: TextStyle(fontSize: 12, color: _muted),
                         ),
                       ],
                     ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.calendar_today,
-                      size: 13,
-                      color: Colors.grey.shade500,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Due: ${_fDate(r.earliestDue)}',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _pill(
+                    '${r.arrearsDays} days overdue',
+                    sev,
+                    Icons.schedule,
+                  ),
+                  _pill(
+                    'Due ${_fDate(r.earliestDue)}',
+                    _muted,
+                    Icons.calendar_today_outlined,
+                  ),
+                  if (!dialable)
+                    _pill('No phone', _muted, Icons.phone_disabled_outlined),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Icon(
+                    r.lastLafuDate != null
+                        ? Icons.check_circle_outline
+                        : Icons.radio_button_unchecked,
+                    size: 16,
+                    color: r.lastLafuDate != null ? _green : _muted,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      r.lastLafuDate != null
+                          ? 'Last follow-up ${_fDate(r.lastLafuDate)}'
+                                '${subject.isNotEmpty ? ' · $subject' : ''}'
+                          : 'No follow-up yet',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.grey.shade700,
+                        fontSize: 13,
+                        color: r.lastLafuDate != null
+                            ? const Color(0xFF334155)
+                            : _muted,
                       ),
                     ),
-                    const Spacer(),
-                    if (hasLastFollowUp) ...[
-                      Icon(
-                        Icons.assignment_turned_in,
-                        size: 13,
-                        color: Colors.green.shade600,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: onCallPhone ?? onCallMobile,
+                      icon: const Icon(Icons.phone, size: 18),
+                      label: Text(
+                        onCallPhone == null && onCallMobile != null
+                            ? 'Call co-maker'
+                            : 'Call',
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Last FU: ${_fDate(r.lastLafuDate)}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.green.shade700,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _green,
+                        minimumSize: const Size.fromHeight(44),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                    ] else ...[
-                      Icon(
-                        Icons.assignment_late,
-                        size: 13,
-                        color: Colors.grey.shade400,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        'No follow-up yet',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey.shade500,
-                          fontStyle: FontStyle.italic,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    if (lastFollowUpSubject.isNotEmpty) ...[
-                      Expanded(
-                        child: Text(
-                          'Subject: $lastFollowUpSubject',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: themeColor,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                    ],
-                    LoanCardActionsMenu(
-                      themeColor: themeColor,
-                      secondaryColor: secondaryColor,
-                      onViewDetails: onViewDetails,
-                      onFollowUp: onFollowUp,
-                      onCallPhone: onCallPhone,
-                      borrowerPhone: r.hasPhone ? r.phone : r.mobile,
-                      onCallMobile: onCallMobile,
-                      coMakerName: r.coMakerName,
-                      coMakerPhone: r.coMakerPhone,
-                      onSendMessageBorrower: onSendMessageBorrower,
-                      onSendMessageCoMaker: onSendMessageCoMaker,
                     ),
-                  ],
-                ),
-              ],
-            ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onFollowUp,
+                      icon: const Icon(Icons.edit_note, size: 20),
+                      label: const Text('Follow-up'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _ink,
+                        minimumSize: const Size.fromHeight(44),
+                        side: const BorderSide(color: Color(0xFFCBD5E1)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                  LoanCardActionsMenu(
+                    themeColor: accent,
+                    secondaryColor: _green,
+                    onViewDetails: onViewDetails,
+                    onFollowUp: onFollowUp,
+                    onCallPhone: onCallPhone,
+                    borrowerPhone: r.hasPhone ? r.phone : r.mobile,
+                    onCallMobile: onCallMobile,
+                    coMakerName: r.coMakerName,
+                    coMakerPhone: r.coMakerPhone,
+                    onSendMessageBorrower: onSendMessageBorrower,
+                    onSendMessageCoMaker: onSendMessageCoMaker,
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
+      ),
+    );
+
+    // Swipe right = call, swipe left = follow-up (like Gmail/Outlook row actions).
+    final call = onCallPhone ?? onCallMobile;
+    return RepaintBoundary(
+      child: Dismissible(
+        key: ValueKey('swipe-${r.loanId}'),
+        direction: call != null
+            ? DismissDirection.horizontal
+            : DismissDirection.endToStart,
+        dismissThresholds: const {
+          DismissDirection.startToEnd: 0.3,
+          DismissDirection.endToStart: 0.3,
+        },
+        confirmDismiss: (dir) async {
+          if (dir == DismissDirection.startToEnd) {
+            call?.call();
+          } else {
+            onFollowUp();
+          }
+          return false; // action only, never remove the row
+        },
+        background: _swipeBg(_green, Icons.phone, 'Call', Alignment.centerLeft),
+        secondaryBackground: _swipeBg(
+          const Color(0xFF334155),
+          Icons.edit_note,
+          'Follow-up',
+          Alignment.centerRight,
+        ),
+        child: card,
+      ),
+    );
+  }
+
+  Widget _pill(String text, Color color, IconData icon) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 5),
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _swipeBg(Color color, IconData icon, String label, Alignment align) {
+    return Container(
+      alignment: align,
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: Colors.white),
+          const SizedBox(width: 8),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+              fontSize: 15,
+            ),
+          ),
+        ],
       ),
     );
   }
