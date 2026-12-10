@@ -71,7 +71,7 @@ fi
 # ── Bump pubspec.yaml ────────────────────────────────────────────────────────────
 echo ""
 echo "▶ Bumping pubspec.yaml …"
-sed -i '' "s/^version: .*/version: $NEW_VER+$NEW_BUILD/" "$PUBSPEC"
+sed -i.bak "s/^version: .*/version: $NEW_VER+$NEW_BUILD/" "$PUBSPEC" && rm -f "$PUBSPEC.bak"  # -i.bak works on GNU and BSD sed
 echo "  ✔ version: $NEW_VER+$NEW_BUILD"
 
 # ── Flutter build ────────────────────────────────────────────────────────────────
