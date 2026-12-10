@@ -267,33 +267,33 @@ class _BucketListBodyState extends State<_BucketListBody> {
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: SystemUiOverlayStyle.light,
           child: Scaffold(
-          backgroundColor: _kHeader,
-          body: SafeArea(
-          bottom: false,
-          child: ColoredBox(
-          color: _kBackground,
-          child: RefreshIndicator(
-            onRefresh: _loadInitial,
-            color: _cfg.accent,
-            edgeOffset: 180,
-            child: CustomScrollView(
-              controller: _scrollController,
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                _buildAppBar(loaded),
-                SliverPersistentHeader(
-                  pinned: true,
-                  delegate: _PinnedHeader(
-                    height: 116,
-                    child: _buildSearchAndFilters(loaded),
+            backgroundColor: _kHeader,
+            body: SafeArea(
+              bottom: false,
+              child: ColoredBox(
+                color: _kBackground,
+                child: RefreshIndicator(
+                  onRefresh: _loadInitial,
+                  color: _cfg.accent,
+                  edgeOffset: 180,
+                  child: CustomScrollView(
+                    controller: _scrollController,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      _buildAppBar(loaded),
+                      SliverPersistentHeader(
+                        pinned: true,
+                        delegate: _PinnedHeader(
+                          height: 116,
+                          child: _buildSearchAndFilters(loaded),
+                        ),
+                      ),
+                      ..._buildBody(state),
+                    ],
                   ),
                 ),
-                ..._buildBody(state),
-              ],
+              ),
             ),
-          ),
-          ),
-          ),
           ),
         );
       },
@@ -552,11 +552,7 @@ class _PinnedHeader extends SliverPersistentHeaderDelegate {
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlaps) =>
-      Material(
-        color: _kBackground,
-        elevation: overlaps ? 1 : 0,
-        child: child,
-      );
+      Material(color: _kBackground, elevation: overlaps ? 1 : 0, child: child);
 
   @override
   bool shouldRebuild(_PinnedHeader old) => true;
@@ -638,7 +634,11 @@ class _SkeletonCard extends StatelessWidget {
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [bar(160, 14), const SizedBox(height: 8), bar(100, 12)],
+                  children: [
+                    bar(160, 14),
+                    const SizedBox(height: 8),
+                    bar(100, 12),
+                  ],
                 ),
               ),
               bar(70, 14),

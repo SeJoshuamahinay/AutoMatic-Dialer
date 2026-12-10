@@ -46,7 +46,6 @@ class BucketLoanCard extends StatelessWidget {
     }
   }
 
-
   static const _green = Color(0xFF16A34A);
   static const _ink = Color(0xFF0F172A);
   static const _muted = Color(0xFF64748B);
@@ -170,11 +169,7 @@ class BucketLoanCard extends StatelessWidget {
                 runSpacing: 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  _pill(
-                    '${r.arrearsDays} days overdue',
-                    sev,
-                    Icons.schedule,
-                  ),
+                  _pill('${r.arrearsDays} days overdue', sev, Icons.schedule),
                   _pill(
                     'Due ${_fDate(r.earliestDue)}',
                     _muted,

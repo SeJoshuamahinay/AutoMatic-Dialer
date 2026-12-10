@@ -15,6 +15,42 @@
 # ──────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
+# Fail before bumping, so a missing SDK never leaves pubspec.yaml half-released.
+command -v flutter >/dev/null || { echo "✖ flutter not found on PATH. Add <flutter-sdk>/bin to PATH and retry."; exit 1; }
+
+# ── Platform helpers (Git Bash / macOS / Linux) ────────────────────────────────
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) IS_WINDOWS=1 ;;
+  *)                    IS_WINDOWS=0 ;;
+esac
+
+open_url() {
+  if [[ "$IS_WINDOWS" == 1 ]]; then
+    rundll32.exe url.dll,FileProtocolHandler "$1"
+  else
+    open "$1"
+  fi
+}
+
+copy_to_clipboard() {
+  if [[ "$IS_WINDOWS" == 1 ]]; then
+    clip
+  else
+    pbcopy
+  fi
+}
+
+# Prefer a real Python 3; skip the Microsoft Store stub in WindowsApps.
+PYTHON_BIN=""
+for candidate in python3 python; do
+  candidate_path=$(command -v "$candidate" 2>/dev/null) || continue
+  case "$candidate_path" in */WindowsApps/*) continue ;; esac
+  if "$candidate" -c 'import sys; sys.exit(0 if sys.version_info[0] == 3 else 1)' >/dev/null 2>&1; then
+    PYTHON_BIN="$candidate"
+    break
+  fi
+done
+
 # ── Config ─────────────────────────────────────────────────────────────────────
 ENV="${1:-prod}"
 PUBSPEC="pubspec.yaml"
@@ -77,9 +113,16 @@ echo "  ✔ version: $NEW_VER+$NEW_BUILD"
 # ── Flutter build ────────────────────────────────────────────────────────────────
 echo ""
 echo "▶ Building release APK  (ENV=$ENV, APP_VERSION=$NEW_VER) …"
-flutter build apk --release \
+cp "$PUBSPEC" "$PUBSPEC.pre-build"
+if ! flutter build apk --release \
   --dart-define=ENVIRONMENT="$ENV" \
-  --dart-define=APP_VERSION="$NEW_VER"
+  --dart-define=APP_VERSION="$NEW_VER"; then
+  mv -f "$PUBSPEC.pre-build" "$PUBSPEC"
+  echo ""
+  echo "✖  Build failed — pubspec.yaml restored to $CURRENT+$BUILD_NUM"
+  exit 1
+fi
+rm -f "$PUBSPEC.pre-build"
 
 # ── Rename APK ───────────────────────────────────────────────────────────────────
 DATE=$(date +%Y%m%d)
@@ -92,7 +135,10 @@ SHAREPOINT_DEST="lenderly:Infrastructure/APK FOLDER/version $NEW_VER"
 echo ""
 echo "▶ Uploading to SharePoint …"
 SHARE_LINK=""
-if rclone copy "$APK_DEST" "$SHAREPOINT_DEST" --progress; then
+if ! command -v rclone >/dev/null 2>&1; then
+  UPLOAD_STATUS="⚠  rclone not installed (APK saved locally)"
+  echo "  ⚠  rclone not found on PATH — skipping upload."
+elif rclone copy "$APK_DEST" "$SHAREPOINT_DEST" --progress; then
   UPLOAD_STATUS="✔ Uploaded to SharePoint"
   echo ""
   echo "▶ Generating shareable link …"
@@ -141,14 +187,19 @@ Full Stack Software Engineer
 WhatsApp: +639669426920
 Email: jMahinay@lenderly.ph"
   local mailto_url
-  mailto_url=$(python3 -c "
+  if [[ -z "$PYTHON_BIN" ]]; then
+    echo "  ⚠  Python 3 not found — open the email manually for v${ver}:"
+    echo "     $link"
+    return 0
+  fi
+  mailto_url=$("$PYTHON_BIN" -c "
 import urllib.parse, sys
 print('mailto:FieldCollector@lenderly.ph,Payments@lenderly.ph?cc=management@lenderly.ph&subject=' +
       urllib.parse.quote(sys.argv[1]) + '&body=' + urllib.parse.quote(sys.argv[2]))
 " "$subject" "$body")
   echo ""
   echo "▶ Opening Outlook with pre-filled email …"
-  open "$mailto_url"
+  open_url "$mailto_url"
   echo "  ✔ Outlook opened — review and hit Send"
 }
 
@@ -186,7 +237,7 @@ fi
 
 # ── Copy tinker commands to clipboard ─────────────────────────────────
 if [[ -n "$SHARE_LINK" ]]; then
-  pbcopy <<TINKER
+  copy_to_clipboard <<TINKER
 cd site/wwwroot/ && php artisan tinker --execute="App\Models\Setting::setValue('lenderly_dialer_min_version', '$NEW_VER');"
 cd site/wwwroot/ && php artisan tinker --execute="App\Models\Setting::setValue('lenderly_dialer_update_url', '$SHARE_LINK');"
 TINKER

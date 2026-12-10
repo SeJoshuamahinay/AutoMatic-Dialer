@@ -108,7 +108,11 @@ class BucketListBloc extends Bloc<BucketListEvent, BucketListState> {
       emit(const BucketListError('Session expired. Please log in again.'));
     } catch (e) {
       debugPrint('[BucketListBloc] ✖ LOAD ERROR: $e');
-      emit(const BucketListError('Check your connection, then pull down to refresh.'));
+      emit(
+        const BucketListError(
+          'Check your connection, then pull down to refresh.',
+        ),
+      );
     }
   }
 
