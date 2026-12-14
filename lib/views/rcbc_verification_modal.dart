@@ -73,7 +73,7 @@ class _RcbcVerificationModalState extends State<RcbcVerificationModal> {
       if (!mounted) return;
 
       final body = jsonDecode(response.body) as Map<String, dynamic>;
-      print('RCBC Verification Response: $body');
+      debugPrint('RCBC Verification Response: $body');
       if (body['success'] == true) {
         setState(() {
           _result = body['transaction'] as Map<String, dynamic>?;

@@ -797,7 +797,7 @@ class _DialerViewState extends State<DialerView> {
     await Future.delayed(const Duration(milliseconds: 100));
 
     // Debug print to verify selection
-    print('Status selected: $_selectedCallStatus');
+    debugPrint('Status selected: $_selectedCallStatus');
   }
 
   /// Validates if a call status has been selected

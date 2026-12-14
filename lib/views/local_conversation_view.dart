@@ -98,6 +98,7 @@ class _LocalConversationViewState extends State<LocalConversationView> {
     // Try to find a matching loan ID for this address. We'll just use 0
     // since the template generation on backend has a bug anyway.
     // The body will at least get placeholders replaced where possible.
+    if (!mounted) return;
     final result = await Navigator.push<String>(
       context,
       MaterialPageRoute(

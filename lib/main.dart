@@ -30,15 +30,15 @@ void main() async {
         details.exception.toString().contains('PointerRemovedEvent')) {
       // Log but don't crash for gesture errors
       if (kDebugMode) {
-        print('Mouse tracker error suppressed: ${details.exception}');
+        debugPrint('Mouse tracker error suppressed: ${details.exception}');
       }
       return;
     }
 
     // Log other errors but don't crash the app in release mode
     if (EnvironmentConfig.enableLogging) {
-      print('Flutter Error: ${details.exception}');
-      print('Stack trace: ${details.stack}');
+      debugPrint('Flutter Error: ${details.exception}');
+      debugPrint('Stack trace: ${details.stack}');
     }
 
     // Only crash in debug mode for development, and not for gesture errors
@@ -56,14 +56,14 @@ void main() async {
         error.toString().contains('PointerRemovedEvent')) {
       // Log but don't crash for gesture errors
       if (kDebugMode) {
-        print('Platform gesture error suppressed: $error');
+        debugPrint('Platform gesture error suppressed: $error');
       }
       return true; // Mark as handled
     }
 
     if (kDebugMode) {
-      print('Platform error: $error');
-      print('Stack: $stack');
+      debugPrint('Platform error: $error');
+      debugPrint('Stack: $stack');
     }
     return true; // Don't crash the app
   };
@@ -291,7 +291,7 @@ class _GestureErrorWrapperState extends State<_GestureErrorWrapper> {
               e.toString().contains('PointerAddedEvent') ||
               e.toString().contains('PointerRemovedEvent')) {
             if (kDebugMode) {
-              print('Gesture error caught and handled: $e');
+              debugPrint('Gesture error caught and handled: $e');
             }
             // For gesture errors, try to return child without crashing
             WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -305,7 +305,7 @@ class _GestureErrorWrapperState extends State<_GestureErrorWrapper> {
           } else {
             // For other errors, show error screen
             if (kDebugMode) {
-              print('Critical error caught: $e');
+              debugPrint('Critical error caught: $e');
             }
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted) {

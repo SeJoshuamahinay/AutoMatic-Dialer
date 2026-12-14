@@ -74,7 +74,7 @@ class _ProfileViewState extends State<ProfileView> {
           : '/api/user/profile';
 
       final res = await ApiClient.get(endpoint);
-      print('Profile API response: ${res.statusCode} - ${res.body}');
+      debugPrint('Profile API response: ${res.statusCode} - ${res.body}');
       if (res.statusCode == 200) {
         final body = jsonDecode(res.body);
         if (mounted) {
@@ -128,7 +128,8 @@ class _ProfileViewState extends State<ProfileView> {
           'new_password_confirmation': confirm,
         },
       );
-      print('Password update response: ${res.statusCode} - ${res.body}');
+      debugPrint('Password update response: ${res.statusCode} - ${res.body}');
+      if (!mounted) return;
       if (res.statusCode == 200 || res.statusCode == 201) {
         final body = jsonDecode(res.body) as Map<String, dynamic>;
         final success = body['success'] == true;
@@ -160,7 +161,7 @@ class _ProfileViewState extends State<ProfileView> {
 
       toast(context, msg, ShowToast.error);
     } catch (e) {
-      toast(context, 'Update failed: $e', ShowToast.error);
+      if (mounted) toast(context, 'Update failed: $e', ShowToast.error);
     } finally {
       if (mounted) setState(() => _isUpdatingPassword = false);
     }

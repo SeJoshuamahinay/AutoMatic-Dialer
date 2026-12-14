@@ -200,7 +200,7 @@ class AccountsBucketService {
 
   /// Get loans for a specific bucket with pagination + optional search.
   /// Calls GET /api/lenderly/dialer/data/{bucket}?user_id={id}&page={n}&per_page={n}&search={q}
-  /// Returns { 'records': List<DialerLoanRecord>, 'pagination': Map?, 'total': int? }
+  /// Returns `{ 'records': List<DialerLoanRecord>, 'pagination': Map?, 'total': int? }`
   static Future<Map<String, dynamic>> getDialerDataByBucketPaged(
     String userId,
     String bucket, {

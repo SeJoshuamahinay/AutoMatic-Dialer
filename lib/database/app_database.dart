@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:drift/native.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
@@ -83,13 +84,13 @@ class AppDatabase extends _$AppDatabase {
 
   /// Update an existing call log entry
   Future<bool> updateCallLog(int id, CallLogsCompanion callLog) async {
-    print(
+    debugPrint(
       '💾 Database: Updating call log $id with companion: ${callLog.toString()}',
     );
     final result = await (update(
       callLogs,
     )..where((log) => log.id.equals(id))).write(callLog);
-    print('💾 Database: Update affected $result rows');
+    debugPrint('💾 Database: Update affected $result rows');
     return result > 0;
   }
 

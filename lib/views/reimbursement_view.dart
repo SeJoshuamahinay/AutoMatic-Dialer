@@ -178,8 +178,8 @@ class _RequestTabState extends State<_RequestTab> {
       final response = await ApiClient.get(
         '/api/reimbursements/get?employee_id=$employeeId',
       );
-      print(employeeId);
-      print(
+      debugPrint(employeeId.toString());
+      debugPrint(
         'Reimbursements response: ${response.statusCode} - ${response.body}',
       );
       if (!mounted) return;

@@ -243,7 +243,7 @@ class _AttendanceRequestViewState extends State<AttendanceRequestView> {
       }
 
       _showSnack(_isTimeIn ? 'Time-in recorded.' : 'Time-out recorded.');
-      Navigator.of(context).pop(true);
+      if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       _showSnack('Submit failed: $e', isError: true);
     } finally {

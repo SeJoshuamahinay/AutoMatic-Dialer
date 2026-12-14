@@ -6,7 +6,7 @@ import 'package:lenderly_dialer/commons/services/shared_prefs_storage_service.da
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  print('🚀 Starting Database Seeder...');
+  debugPrint('🚀 Starting Database Seeder...');
 
   try {
     // Initialize shared preferences
@@ -17,14 +17,14 @@ void main() async {
     final userId = userSession?.userId ?? 1;
     final agentName = userSession?.fullName ?? 'Test Agent';
 
-    print('👤 Using User ID: $userId, Agent: $agentName');
+    debugPrint('👤 Using User ID: $userId, Agent: $agentName');
 
     // Clear existing data first (optional - comment out if you want to keep existing data)
-    print('\n🗑️ Clearing existing data...');
+    debugPrint('\n🗑️ Clearing existing data...');
     await DatabaseSeeder.clearAllData();
 
     // Seed the database
-    print('\n🌱 Seeding database with test data...');
+    debugPrint('\n🌱 Seeding database with test data...');
     await DatabaseSeeder.seedDatabase(
       userId: userId,
       agentName: agentName,
@@ -32,10 +32,10 @@ void main() async {
       callsPerDay: 20, // 20 calls per day
     );
 
-    print('\n✅ Database seeding completed successfully!');
-    print('🎯 You can now view the dashboard to see the test data.');
+    debugPrint('\n✅ Database seeding completed successfully!');
+    debugPrint('🎯 You can now view the dashboard to see the test data.');
   } catch (e) {
-    print('❌ Error during seeding: $e');
+    debugPrint('❌ Error during seeding: $e');
   }
 }
 
@@ -43,7 +43,7 @@ void main() async {
 void quickSeed() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  print('🚀 Quick Seed Started...');
+  debugPrint('🚀 Quick Seed Started...');
 
   try {
     await SharedPrefsStorageService.initialize();
@@ -54,9 +54,9 @@ void quickSeed() async {
       agentName: userSession?.fullName ?? 'Dev User',
     );
 
-    print('✅ Quick seed completed!');
+    debugPrint('✅ Quick seed completed!');
   } catch (e) {
-    print('❌ Error: $e');
+    debugPrint('❌ Error: $e');
   }
 }
 
@@ -64,7 +64,7 @@ void quickSeed() async {
 void fullSeed() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  print('🚀 Full Seed Started...');
+  debugPrint('🚀 Full Seed Started...');
 
   try {
     await SharedPrefsStorageService.initialize();
@@ -75,8 +75,8 @@ void fullSeed() async {
       agentName: userSession?.fullName ?? 'Test User',
     );
 
-    print('✅ Full seed completed!');
+    debugPrint('✅ Full seed completed!');
   } catch (e) {
-    print('❌ Error: $e');
+    debugPrint('❌ Error: $e');
   }
 }

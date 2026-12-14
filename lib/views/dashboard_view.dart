@@ -774,7 +774,7 @@ class _DashboardViewState extends State<DashboardView> {
                                       remarks: notesController.text,
                                       attachment: selfie,
                                     );
-                                    if (!mounted) return;
+                                    if (!context.mounted) return;
                                     setSheetState(() => isSubmitting = false);
                                     if (!ok) return;
                                     Navigator.pop(context);
@@ -926,7 +926,7 @@ class _DashboardViewState extends State<DashboardView> {
                                   remarks: notesController.text,
                                   attachment: proof,
                                 );
-                                if (!mounted) return;
+                                if (!context.mounted) return;
                                 setSheetState(() => isSubmitting = false);
                                 if (!ok) return;
                                 Navigator.pop(context);

@@ -882,8 +882,8 @@ class _PostingCardState extends State<_PostingCard>
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     decoration: BoxDecoration(
                       color: r.isVerified == true
-                          ? const Color(0xFF16A34A).withOpacity(0.1)
-                          : const Color(0xFF94A3B8).withOpacity(0.1),
+                          ? const Color(0xFF16A34A).withValues(alpha: 0.1)
+                          : const Color(0xFF94A3B8).withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Column(
