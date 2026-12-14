@@ -103,9 +103,9 @@ class _ConnectionWarningOverlayState extends State<ConnectionWarningOverlay> {
           widget.child,
           if (_shown != _Warning.none)
             Positioned(
-              left: 16,
-              right: 16,
-              top: MediaQuery.of(context).padding.top + 12,
+              left: 12,
+              right: 12,
+              top: MediaQuery.of(context).padding.top + 6,
               child: _WarningCard(warning: _shown),
             ),
         ],
@@ -125,37 +125,31 @@ class _WarningCard extends StatelessWidget {
     final color = noInternet ? Colors.red.shade700 : Colors.orange.shade800;
 
     return Material(
-      elevation: 8,
-      borderRadius: BorderRadius.circular(12),
+      elevation: 4,
+      borderRadius: BorderRadius.circular(10),
       color: color,
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(noInternet ? Icons.wifi_off : Icons.cloud_off, color: Colors.white),
-            const SizedBox(width: 12),
+            Icon(
+              noInternet ? Icons.wifi_off : Icons.cloud_off,
+              color: Colors.white,
+              size: 18,
+            ),
+            const SizedBox(width: 8),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    noInternet ? 'No internet connection' : 'Not connected to the server',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    noInternet
-                        ? 'Turn on mobile data or Wi-Fi. Your locations are saved on the phone and will be sent once you are back online.'
-                        : 'You have internet, but the live connection to the office is down. It is reconnecting automatically. If this stays, close and reopen the app.',
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
-                  ),
-                ],
+              child: Text(
+                noInternet
+                    ? 'No internet. Data will sync when back online.'
+                    : 'Server disconnected. Reconnecting…',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
               ),
             ),
           ],
