@@ -73,6 +73,54 @@ class BucketLoanCard extends StatelessWidget {
       ? const Color(0xFFEA580C)
       : const Color(0xFFD97706);
 
+  /// Both numbers present: let the agent pick who to call. Otherwise dial the one available.
+  void _call(BuildContext context) {
+    if (onCallPhone == null || onCallMobile == null) {
+      (onCallPhone ?? onCallMobile)?.call();
+      return;
+    }
+    final r = record;
+    final coMaker = [
+      (r.coMakerName ?? '').trim(),
+      (r.coMakerPhone ?? '').trim(),
+    ].where((s) => s.isNotEmpty).join(' — ');
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.phone, color: _green),
+              title: const Text('Call borrower'),
+              subtitle: Text(
+                [
+                  _titleCase(r.fullName),
+                  (r.hasPhone ? r.phone : r.mobile) ?? '',
+                ].where((s) => s.isNotEmpty).join(' — '),
+              ),
+              onTap: () {
+                Navigator.pop(sheet);
+                onCallPhone!();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.phone_android, color: _green),
+              title: const Text('Call co-maker'),
+              subtitle: coMaker.isEmpty ? null : Text(coMaker),
+              onTap: () {
+                Navigator.pop(sheet);
+                onCallMobile!();
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final r = record;
@@ -213,7 +261,7 @@ class BucketLoanCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: FilledButton.icon(
-                      onPressed: onCallPhone ?? onCallMobile,
+                      onPressed: dialable ? () => _call(context) : null,
                       icon: const Icon(Icons.phone, size: 18),
                       label: Text(
                         onCallPhone == null && onCallMobile != null
@@ -267,11 +315,10 @@ class BucketLoanCard extends StatelessWidget {
     );
 
     // Swipe right = call, swipe left = follow-up (like Gmail/Outlook row actions).
-    final call = onCallPhone ?? onCallMobile;
     return RepaintBoundary(
       child: Dismissible(
         key: ValueKey('swipe-${r.loanId}'),
-        direction: call != null
+        direction: dialable
             ? DismissDirection.horizontal
             : DismissDirection.endToStart,
         dismissThresholds: const {
@@ -280,7 +327,7 @@ class BucketLoanCard extends StatelessWidget {
         },
         confirmDismiss: (dir) async {
           if (dir == DismissDirection.startToEnd) {
-            call?.call();
+            _call(context);
           } else {
             onFollowUp();
           }
