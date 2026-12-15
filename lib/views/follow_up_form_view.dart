@@ -57,6 +57,7 @@ class _FollowUpFormViewState extends State<FollowUpFormView> {
 
   // Options from the server
   List<_Option> _modesOfContact = [];
+  List<_Option> _contactPersons = [];
   List<_Option> _ptpTypes = [];
   List<_Option> _amountTypes = [];
   List<_Option> _modesOfPayment = [];
@@ -72,6 +73,7 @@ class _FollowUpFormViewState extends State<FollowUpFormView> {
   DateTime _actionDate = _nextHour();
   String? _modeOfContact;
   String? _attemptResult; // contacted | not_contacted
+  String? _contactPerson; // borrower | co_borrower_1 | co_borrower_2
   bool? _isPtp;
   String? _ptpType;
   String? _subject;
@@ -126,6 +128,7 @@ class _FollowUpFormViewState extends State<FollowUpFormView> {
         final preview = data['amount_preview'] as Map<String, dynamic>?;
         setState(() {
           _modesOfContact = _Option.listFrom(data['modes_of_contact']);
+          _contactPersons = _Option.listFrom(data['contact_persons']);
           _ptpTypes = _Option.listFrom(data['ptp_types']);
           _amountTypes = _Option.listFrom(data['amount_types']);
           _modesOfPayment = _Option.listFrom(data['modes_of_payment']);
@@ -322,6 +325,9 @@ class _FollowUpFormViewState extends State<FollowUpFormView> {
     if (_attemptResult == null) {
       e['attempt_result'] = 'Choose the attempt result.';
     }
+    if (_attemptResult != null && _contactPerson == null) {
+      e['contact_person'] = 'Pick who the attempt was with.';
+    }
     if (_contacted && _isPtp == null) e['is_ptp'] = 'Tag it PTP or Non-PTP.';
     if (_ptp && _ptpType == null) e['ptp_type'] = 'Choose the PTP type.';
     if (_needsSubject && (_subject == null || _subject!.isEmpty)) {
@@ -372,6 +378,7 @@ class _FollowUpFormViewState extends State<FollowUpFormView> {
         'date_of_contact': _formatDate(_dateOfContact),
         'mode_of_contact': _modeOfContact!,
         'attempt_result': _attemptResult!,
+        'contact_person': _contactPerson!,
         'amount_type': _amountType!,
         'action_date': _formatDateTime(_actionDate),
       };
@@ -869,6 +876,19 @@ class _FollowUpFormViewState extends State<FollowUpFormView> {
                 _subject = null;
                 _clampPromiseDate();
               },
+            ),
+            const SizedBox(height: 14),
+            _label('Contact Person'),
+            _choices(
+              field: 'contact_person',
+              options: _contactPersons,
+              value: _contactPerson,
+              icons: const {
+                'borrower': Icons.person_outline,
+                'co_borrower_1': Icons.people_outline,
+                'co_borrower_2': Icons.people_outline,
+              },
+              onSelected: (v) => _contactPerson = v,
             ),
           ],
         ),
