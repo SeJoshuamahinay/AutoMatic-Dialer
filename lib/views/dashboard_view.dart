@@ -25,7 +25,7 @@ import 'package:lenderly_dialer/views/rcbc_verification_modal.dart';
 import 'package:lenderly_dialer/views/visitation_request_view.dart';
 import 'package:lenderly_dialer/views/visit_requests_view.dart';
 import 'package:lenderly_dialer/views/rcbc_posting_request_view.dart';
-import 'package:lenderly_dialer/views/routing_plan_view.dart';
+import 'package:lenderly_dialer/views/drive_view.dart';
 
 class DashboardView extends StatefulWidget {
   const DashboardView({super.key});
@@ -229,12 +229,12 @@ class _DashboardViewState extends State<DashboardView> {
                 ),
               ),
               _quickActionCard(
-                title: 'Routing Plan',
-                subtitle: 'Today\'s visit route & map',
+                title: 'Drive',
+                subtitle: 'Route, km & gas pay',
                 icon: Icons.alt_route_rounded,
                 color: const Color(0xFF1677FF),
                 onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const RoutingPlanView()),
+                  MaterialPageRoute(builder: (_) => const DriveView()),
                 ),
               ),
               _quickActionCard(

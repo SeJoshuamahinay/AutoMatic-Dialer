@@ -53,12 +53,13 @@ class _CountryOption {
 class VisitationRequestView extends StatefulWidget {
   final int? borrowerId;
   final String? borrowerName;
+  final int? loanId;
 
   /// Request mode: submitting findings for a CI/visit request filed in Symphony.
   /// Type and borrower come from the request and are locked; the result closes it.
   final VisitRequest? visitRequest;
 
-  const VisitationRequestView({super.key, this.borrowerId, this.borrowerName, this.visitRequest});
+  const VisitationRequestView({super.key, this.borrowerId, this.borrowerName, this.loanId, this.visitRequest});
 
   @override
   State<VisitationRequestView> createState() => _VisitationRequestViewState();
@@ -137,6 +138,11 @@ class _VisitationRequestViewState extends State<VisitationRequestView> {
     if (widget.borrowerId != null) {
       _borrowerIdCtrl.text = widget.borrowerId.toString();
       _selectedBorrowerName = widget.borrowerName;
+    }
+    final loanId = widget.loanId;
+    if (loanId != null) {
+      _selectedLoanId = loanId;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _prefillAddressFromLoan(loanId));
     }
     final request = widget.visitRequest;
     if (request != null) {

@@ -64,6 +64,8 @@ dependencies:
   flutter_foreground_task: ^8.17.0
   connectivity_plus: ^6.1.0
   uuid: ^4.5.1
+  flutter_map: ^8.4.0
+  latlong2: ^0.10.1
 
 dev_dependencies:
   flutter_test:
