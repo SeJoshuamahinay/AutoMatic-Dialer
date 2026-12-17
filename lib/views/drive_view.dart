@@ -24,6 +24,7 @@ class DriveView extends StatefulWidget {
 class _DriveViewState extends State<DriveView> {
   static const _accent = Color(0xFF0F3D3E);
   static const _base = '/api/lenderly/dialer/drives';
+  static const _detail = TextStyle(fontSize: 12, color: Color(0xFF64748B));
 
   final _map = MapController();
   int? _userId;
@@ -34,6 +35,8 @@ class _DriveViewState extends State<DriveView> {
   int? _driveId;
   // Who or what the pin is for: {label, borrower_id?, loan_id?}. Null for a bare map tap.
   Map<String, dynamic>? _target;
+  // Street address of the pin, looked up from its lat/lng.
+  String? _address;
   List<dynamic>? _borrowers;
   bool _busy = true;
   int _request = 0;
@@ -156,6 +159,7 @@ class _DriveViewState extends State<DriveView> {
   void _applyDrive(Map<String, dynamic> drive) {
     _driveId = drive['id'] as int;
     _target = drive['target'] as Map<String, dynamic>?;
+    _address = drive['address'] as String?;
     _destination = LatLng((drive['dest_lat'] as num).toDouble(), (drive['dest_lng'] as num).toDouble());
     _route = _points(drive['geometry'] as Map<String, dynamic>?);
     _estimate = drive;
@@ -166,8 +170,13 @@ class _DriveViewState extends State<DriveView> {
     final request = ++_request;
     setState(() {
       _destination = point;
+      _address = null;
       _estimate = null;
       _route = const [];
+    });
+    // Runs beside the route preview; a failed lookup just leaves the address blank.
+    _addressAt(point).then((address) {
+      if (mounted && request == _request) setState(() => _address = address);
     });
     await _guard(() async {
       _origin = await _currentLocation();
@@ -179,14 +188,23 @@ class _DriveViewState extends State<DriveView> {
     });
   }
 
+  // A bare tap drops an old place-search label (it no longer matches the pin); a borrower stays the target.
+  void _tap(LatLng point) {
+    if (_driveId != null) return;
+    if (_target?['borrower_id'] == null) _target = null;
+    _pick(point);
+  }
+
   Future<void> _start() => _guard(() async {
         _origin = await _currentLocation();
-        final label = _target?['label'] as String?;
+        var label = (_target?['label'] ?? _address) as String?;
+        if (label != null && label.length > 250) label = label.substring(0, 250);
         final drive = await _post('', {..._trip(), if (label != null) 'destination_label': label});
         final shown = (_estimate?['gas_cost'] as num?)?.toStringAsFixed(2);
         final locked = (drive['gas_cost'] as num).toStringAsFixed(2);
         if (shown != locked) _snack('Gas pay locked at ₱$locked.');
         drive['target'] = _target;
+        drive['address'] = _address;
         _applyDrive(drive);
         await (await SharedPreferences.getInstance()).setString(_prefsKey, jsonEncode(drive));
         await _navigate();
@@ -305,6 +323,21 @@ class _DriveViewState extends State<DriveView> {
     return const [];
   }
 
+  Future<String?> _addressAt(LatLng point) async {
+    try {
+      final response = await http.get(
+        Uri.https('nominatim.openstreetmap.org', '/reverse', {
+          'lat': '${point.latitude}', 'lon': '${point.longitude}', 'format': 'jsonv2', 'zoom': '18',
+        }),
+        headers: {'User-Agent': 'lenderly_dialer'},
+      ).timeout(const Duration(seconds: 15));
+      if (response.statusCode == 200) {
+        return (jsonDecode(response.body) as Map<String, dynamic>)['display_name'] as String?;
+      }
+    } catch (_) {}
+    return null;
+  }
+
   LatLng _placePoint(dynamic place) => LatLng(double.parse(place['lat'] as String), double.parse(place['lon'] as String));
 
   Future<void> _search(String query) async {
@@ -346,6 +379,7 @@ class _DriveViewState extends State<DriveView> {
     await (await SharedPreferences.getInstance()).remove(_prefsKey);
     _driveId = null;
     _target = null;
+    _address = null;
     _destination = null;
     _estimate = null;
     _route = const [];
@@ -396,17 +430,30 @@ class _DriveViewState extends State<DriveView> {
                     ),
                   ]),
                 ),
-              if (_target != null)
+              if (_target != null || _destination != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-                  child: Text('Going to: ${_target!['label']}', maxLines: 2, overflow: TextOverflow.ellipsis),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(
+                      'Going to: ${_target?['label'] ?? _address ?? 'Dropped pin'}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (_target != null && _address != null)
+                      Text(_address!, maxLines: 2, overflow: TextOverflow.ellipsis, style: _detail),
+                    if (_destination != null)
+                      Text(
+                        '${_destination!.latitude.toStringAsFixed(6)}, ${_destination!.longitude.toStringAsFixed(6)}',
+                        style: _detail,
+                      ),
+                  ]),
                 ),
               Expanded(child: FlutterMap(
               mapController: _map,
               options: MapOptions(
                 initialCenter: origin,
                 initialZoom: 14,
-                onTap: (_, point) => _busy ? null : _pick(point),
+                onTap: (_, point) => _busy ? null : _tap(point),
               ),
               children: [
                 TileLayer(

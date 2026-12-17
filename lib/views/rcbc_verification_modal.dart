@@ -138,6 +138,11 @@ class _RcbcVerificationModalState extends State<RcbcVerificationModal> {
                   icon: const Icon(Icons.refresh, size: 18),
                   label: const Text('New'),
                 ),
+              IconButton(
+                tooltip: 'Close',
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close),
+              ),
             ],
           ),
           const SizedBox(height: 4),

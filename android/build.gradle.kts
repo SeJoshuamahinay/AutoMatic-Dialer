@@ -18,6 +18,10 @@ subprojects {
         extensions.configure<com.android.build.gradle.LibraryExtension> {
             if (namespace == null) namespace = project.group.toString()
         }
+        // Old plugins (e.g. file_picker 8) compile against SDK 34; AndroidX deps now need 36.
+        extensions.configure<com.android.build.api.variant.LibraryAndroidComponentsExtension> {
+            finalizeDsl { if ((it.compileSdk ?: 0) < 36) it.compileSdk = 36 }
+        }
     }
 }
 subprojects {
