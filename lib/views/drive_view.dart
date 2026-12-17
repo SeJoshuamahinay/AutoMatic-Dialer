@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_compass/flutter_compass.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -71,6 +72,19 @@ class _DriveViewState extends State<DriveView>
   StreamSubscription<Position>? _gps;
   bool _follow = false;
 
+  // Turn-by-turn: the route's manoeuvres (from OSRM), which one is coming up, and the route totals.
+  List<Map<String, dynamic>> _steps = const [];
+  int _stepIdx = 0;
+  LatLng? _driveFrom;
+  double _routeM = 0;
+  double _routeS = 0;
+
+  // While driving the map turns so the way you face is up, like Google Maps; the compass button switches back to north-up.
+  bool _headingUp = true;
+  Color get _fabBg => _driveRef != null ? const Color(0xFF111111) : Colors.white;
+  Color get _fabFg => _driveRef != null ? Colors.white : _accent;
+  bool get _rotated => _driveRef != null && _headingUp && _follow;
+
   // The search box is a floating icon that expands over the map.
   bool _searchOpen = false;
   LatLng? _nearbyFrom;
@@ -88,11 +102,39 @@ class _DriveViewState extends State<DriveView>
     _compass = FlutterCompass.events?.listen((e) {
       final h = e.heading;
       if (h == null || !mounted) return;
-      // Redraw only on a visible turn, so the map is not rebuilt for sensor noise.
-      final d = _heading == null ? 360.0 : ((h - _heading!).abs() % 360);
-      if (d > 3 && d < 357) setState(() => _heading = h);
+      // While moving, the direction of travel (GPS) wins; the compass is for standing still.
+      final gpsAt = _gpsHeadingAt;
+      if (gpsAt != null && DateTime.now().difference(gpsAt) < const Duration(seconds: 4)) return;
+      _applyHeading(h);
     });
   }
+
+  // Direction of travel from GPS, for phones with no compass (emulators) and for when moving.
+  DateTime? _gpsHeadingAt;
+  LatLng? _lastFix;
+
+  /// Redraw only on a visible turn, so the map is not rebuilt for sensor noise.
+  void _applyHeading(double h) {
+    final d = _heading == null ? 360.0 : ((h - _heading!).abs() % 360);
+    if (d <= 3 || d >= 357) return;
+    setState(() => _heading = h);
+    if (_rotated) {
+      _map.rotate(-h);
+      if (_origin != null) _followCentre(_origin!);
+    }
+  }
+
+  /// Google Maps' Re-center: lock the map back onto you, close up, turned to your heading.
+  void _recenter() {
+    final here = _origin;
+    if (here == null) return;
+    setState(() => _follow = true);
+    if (_headingUp && _heading != null) _map.rotate(-_heading!);
+    _followCentre(here, zoom: 18);
+  }
+
+  /// Keeps the map centred on [here], so your icon stays in the middle of the screen.
+  void _followCentre(LatLng here, {double? zoom}) => _map.move(here, zoom ?? _map.camera.zoom);
 
   @override
   void dispose() {
@@ -136,8 +178,23 @@ class _DriveViewState extends State<DriveView>
         ).listen((p) {
           if (p.isMocked || !mounted) return;
           final here = LatLng(p.latitude, p.longitude);
+          final prev = _lastFix;
+          if (p.speed > 1 && p.heading >= 0) {
+            _gpsHeadingAt = DateTime.now();
+            _applyHeading(p.heading);
+            _lastFix = here;
+          } else if (prev != null &&
+              Geolocator.distanceBetween(prev.latitude, prev.longitude, here.latitude, here.longitude) > 4) {
+            // No usable course from the phone: work it out from the last two fixes.
+            _gpsHeadingAt = DateTime.now();
+            _applyHeading((Geolocator.bearingBetween(prev.latitude, prev.longitude, here.latitude, here.longitude) + 360) % 360);
+            _lastFix = here;
+          } else {
+            _lastFix ??= here;
+          }
+          if (_driveRef != null) _advanceStep(here);
           setState(() => _origin = here);
-          if (_follow) _map.move(here, _map.camera.zoom);
+          if (_follow) _followCentre(here);
           // Refresh nearby borrowers after moving about half a km, not on every fix.
           final from = _nearbyFrom;
           if (_showNearby &&
@@ -202,7 +259,7 @@ class _DriveViewState extends State<DriveView>
     final uri = Uri.parse(
       '${_config!['osrm_url']}/route/v1/driving/'
       '${_origin!.longitude},${_origin!.latitude};${_destination!.longitude},${_destination!.latitude}'
-      '?overview=full&geometries=geojson',
+      '?overview=full&geometries=geojson&steps=true',
     );
     Map<String, dynamic> json;
     try {
@@ -222,6 +279,22 @@ class _DriveViewState extends State<DriveView>
       'duration_min': ((route['duration'] as num) / 60).round(),
       'gas_cost': km * (_config!['rate_per_km'] as num),
       'geometry': route['geometry'],
+      'route_m': (route['distance'] as num).toDouble(),
+      'route_s': (route['duration'] as num).toDouble(),
+      // Compact manoeuvre list: type, modifier, street, bearing after, where, and metres until the next one.
+      'steps': [
+        for (final leg in route['legs'] as List<dynamic>)
+          for (final st in (leg['steps'] as List<dynamic>))
+            {
+              't': st['maneuver']['type'],
+              'm': st['maneuver']['modifier'],
+              'n': st['name'],
+              'b': st['maneuver']['bearing_after'],
+              'lat': (st['maneuver']['location'][1] as num).toDouble(),
+              'lng': (st['maneuver']['location'][0] as num).toDouble(),
+              'd': (st['distance'] as num).toDouble(),
+            },
+      ],
     };
   }
 
@@ -247,6 +320,95 @@ class _DriveViewState extends State<DriveView>
     );
     _route = _points(drive['geometry'] as Map<String, dynamic>?);
     _estimate = drive;
+    _steps = [
+      for (final st in (drive['steps'] as List<dynamic>? ?? const [])) Map<String, dynamic>.from(st as Map),
+    ];
+    _stepIdx = 0;
+    _driveFrom = _origin;
+    _routeM = ((drive['route_m'] ?? 0) as num).toDouble();
+    _routeS = ((drive['route_s'] ?? 0) as num).toDouble();
+  }
+
+  // ---- turn-by-turn helpers -------------------------------------------------
+
+  LatLng _stepAt(int i) => LatLng((_steps[i]['lat'] as num).toDouble(), (_steps[i]['lng'] as num).toDouble());
+
+  double _metres(LatLng a, LatLng b) => Geolocator.distanceBetween(a.latitude, a.longitude, b.latitude, b.longitude);
+
+  /// Moves on to the next manoeuvre once the current one is behind us.
+  void _advanceStep(LatLng here) {
+    if (_steps.length < 2) return;
+    final from = _driveFrom;
+    if (from == null) {
+      // A drive restored after the app restarted: pick up at the manoeuvre nearest to where we are.
+      _driveFrom = here;
+      var best = 0;
+      for (var i = 1; i < _steps.length; i++) {
+        if (_metres(here, _stepAt(i)) < _metres(here, _stepAt(best))) best = i;
+      }
+      _stepIdx = best;
+      return;
+    }
+    if (_stepIdx == 0) {
+      if (_metres(here, from) > 40) _stepIdx = 1;
+      return;
+    }
+    while (_stepIdx < _steps.length - 1 && _metres(here, _stepAt(_stepIdx)) < 30) {
+      _stepIdx++;
+    }
+  }
+
+  static const _compassNames = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
+
+  String _stepText(Map<String, dynamic> st) {
+    final type = st['t'] as String?;
+    final mod = st['m'] as String?;
+    final name = (st['n'] as String?)?.trim() ?? '';
+    final onto = name.isEmpty ? '' : ' onto $name';
+    if (type == 'arrive') return 'Arrive at destination';
+    if (type == 'depart') {
+      final b = ((st['b'] ?? 0) as num).toDouble();
+      return 'Head ${_compassNames[((b + 22.5) % 360 ~/ 45)]}${name.isEmpty ? '' : ' on $name'}';
+    }
+    if (type == 'roundabout' || type == 'rotary') return 'Take the roundabout$onto';
+    return switch (mod) {
+      'left' => 'Turn left$onto',
+      'right' => 'Turn right$onto',
+      'slight left' => 'Keep left$onto',
+      'slight right' => 'Keep right$onto',
+      'sharp left' => 'Sharp left$onto',
+      'sharp right' => 'Sharp right$onto',
+      'uturn' => 'Make a U-turn',
+      _ => 'Continue straight$onto',
+    };
+  }
+
+  IconData _stepIcon(Map<String, dynamic> st) {
+    final type = st['t'] as String?;
+    if (type == 'arrive') return Icons.flag_rounded;
+    if (type == 'roundabout' || type == 'rotary') return Icons.roundabout_left;
+    return switch (st['m'] as String?) {
+      'left' => Icons.turn_left,
+      'right' => Icons.turn_right,
+      'slight left' => Icons.turn_slight_left,
+      'slight right' => Icons.turn_slight_right,
+      'sharp left' => Icons.turn_sharp_left,
+      'sharp right' => Icons.turn_sharp_right,
+      'uturn' => Icons.u_turn_left,
+      _ => Icons.straight,
+    };
+  }
+
+  String _fmtDist(double m) => m < 1000 ? '${(m / 10).round() * 10} m' : '${(m / 1000).toStringAsFixed(1)} km';
+
+  /// Metres left to the destination, along the route when we have it.
+  double _remainingM(LatLng here) {
+    if (_steps.isEmpty) return _destination == null ? 0 : _metres(here, _destination!);
+    var m = _metres(here, _stepAt(_stepIdx));
+    for (var i = _stepIdx; i < _steps.length; i++) {
+      m += (_steps[i]['d'] as num).toDouble();
+    }
+    return m;
   }
 
   Future<void> _pick(LatLng point) async {
@@ -305,7 +467,13 @@ class _DriveViewState extends State<DriveView>
 
     final Map<String, dynamic> drive;
     if (item.status == QueuedVisitStatus.synced && item.result != null) {
-      drive = {...item.result!, 'geometry': _estimate?['geometry']};
+      drive = {
+        ...item.result!,
+        'geometry': _estimate?['geometry'],
+        'steps': _estimate?['steps'],
+        'route_m': _estimate?['route_m'],
+        'route_s': _estimate?['route_s'],
+      };
       final shown = (_estimate?['gas_cost'] as num?)?.toStringAsFixed(2);
       final locked = (drive['gas_cost'] as num).toStringAsFixed(2);
       if (shown != locked) _snack('Gas pay locked at ₱$locked.');
@@ -316,6 +484,9 @@ class _DriveViewState extends State<DriveView>
         'dest_lat': _destination!.latitude,
         'dest_lng': _destination!.longitude,
         'geometry': _estimate?['geometry'],
+        'steps': _estimate?['steps'],
+        'route_m': _estimate?['route_m'],
+        'route_s': _estimate?['route_s'],
         'distance_km': _estimate?['distance_km'],
         'duration_min': _estimate?['duration_min'],
         'gas_cost': _estimate?['gas_cost'],
@@ -336,7 +507,8 @@ class _DriveViewState extends State<DriveView>
     } else {
       // In-app: the map follows the rider, close up.
       _follow = true;
-      _map.move(_origin!, 17);
+      if (_headingUp && _heading != null) _map.rotate(-_heading!);
+      _followCentre(_origin!, zoom: 18);
     }
   });
 
@@ -532,6 +704,52 @@ class _DriveViewState extends State<DriveView>
     await _pick(point);
   }
 
+  // Where the collector is right now, by name (barangay and city), to list the borrowers around them first.
+  Set<String> _myBarangay = {};
+  String? _myCity;
+  LatLng? _areaFrom;
+
+  static String _norm(Object? v) => '$v'
+      .toUpperCase()
+      .replaceAll(RegExp(r'\b(BARANGAY|BRGY\.?|BGY\.?|CITY OF|CITY|MUNICIPALITY OF|MUNICIPALITY)\b'), '')
+      .replaceAll(RegExp(r'[^A-Z0-9 ]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
+  /// Reverse-geocodes the phone's position (once per ~1 km moved). Offline or failed: the list just stays alphabetical.
+  Future<void> _loadMyArea() async {
+    final here = _origin;
+    if (here == null) return;
+    final from = _areaFrom;
+    if (from != null && Geolocator.distanceBetween(from.latitude, from.longitude, here.latitude, here.longitude) < 1000) return;
+    try {
+      final response = await http.get(
+        Uri.https('nominatim.openstreetmap.org', '/reverse', {
+          'lat': '${here.latitude}', 'lon': '${here.longitude}', 'format': 'jsonv2', 'zoom': '16', 'addressdetails': '1',
+        }),
+        headers: {'User-Agent': 'lenderly_dialer'},
+      ).timeout(const Duration(seconds: 6));
+      if (response.statusCode != 200) return;
+      final a = ((jsonDecode(response.body) as Map<String, dynamic>)['address'] ?? const {}) as Map<String, dynamic>;
+      _myBarangay = {
+        for (final k in ['suburb', 'village', 'neighbourhood', 'quarter', 'city_district'])
+          if (a[k] != null && _norm(a[k]).isNotEmpty) _norm(a[k]),
+      };
+      final city = a['city'] ?? a['town'] ?? a['municipality'] ?? a['county'];
+      _myCity = city == null ? null : _norm(city);
+      _areaFrom = here;
+    } catch (_) {}
+  }
+
+  /// 0 = same barangay as the collector, 1 = same city, 2 = elsewhere.
+  int _areaRank(dynamic b) {
+    final brgy = _norm(b['barangay']);
+    final city = _norm(b['city']);
+    if (brgy.isNotEmpty && _myBarangay.any((m) => m == brgy || m.contains(brgy) || brgy.contains(m))) return 0;
+    if (city.isNotEmpty && _myCity != null && (city == _myCity || city.contains(_myCity!) || _myCity!.contains(city))) return 1;
+    return 2;
+  }
+
   Future<void> _pickBorrower() async {
     if (_borrowers == null) {
       await _guard(() async {
@@ -548,8 +766,13 @@ class _DriveViewState extends State<DriveView>
                 as List<dynamic>;
       });
     }
-    final all = _borrowers;
+    await _loadMyArea();
+    final all = _borrowers == null ? null : ([..._borrowers!]..sort((a, b) {
+            final r = _areaRank(a).compareTo(_areaRank(b));
+            return r != 0 ? r : '${a['name']}'.compareTo('${b['name']}');
+          }));
     if (all == null || !mounted) return;
+    final nearYou = [if (_myBarangay.isNotEmpty) _myBarangay.first, if (_myCity != null) _myCity!].join(', ');
 
     var query = '';
     final picked = await showModalBottomSheet<Map<String, dynamic>>(
@@ -573,7 +796,7 @@ class _DriveViewState extends State<DriveView>
               child: Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
                     child: TextField(
                       decoration: const InputDecoration(
                         prefixIcon: Icon(Icons.search),
@@ -582,6 +805,14 @@ class _DriveViewState extends State<DriveView>
                       onChanged: (v) => update(() => query = v),
                     ),
                   ),
+                  if (nearYou.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text('You are in $nearYou. Borrowers here come first.', style: _detail),
+                      ),
+                    ),
                   Expanded(
                     child: rows.isEmpty
                         ? const Center(
@@ -592,6 +823,11 @@ class _DriveViewState extends State<DriveView>
                             itemBuilder: (_, i) => ListTile(
                               title: Text('${rows[i]['name']}'),
                               subtitle: Text('${rows[i]['address']}'),
+                              leading: switch (_areaRank(rows[i])) {
+                                0 => const Tooltip(message: 'Same barangay', child: Icon(Icons.my_location, color: Color(0xFF0F9D58), size: 18)),
+                                1 => const Tooltip(message: 'Same city', child: Icon(Icons.location_city, color: Color(0xFFF59E0B), size: 18)),
+                                _ => null,
+                              },
                               trailing: rows[i]['lat'] != null
                                   ? const Icon(
                                       Icons.location_on,
@@ -724,8 +960,9 @@ class _DriveViewState extends State<DriveView>
   Future<void> _locateMe() => _guard(() async {
     final here = await _currentLocation();
     _origin = here;
-    _map.move(here, 16);
     setState(() => _follow = true);
+    if (_rotated && _heading != null) _map.rotate(-_heading!);
+    _followCentre(here, zoom: 16);
     if (_showNearby) unawaited(_loadNearby());
   });
 
@@ -761,6 +998,9 @@ class _DriveViewState extends State<DriveView>
 
   Future<void> _clear() async {
     await (await SharedPreferences.getInstance()).remove(_prefsKey);
+    _map.rotate(0);
+    _steps = const [];
+    _stepIdx = 0;
     _driveRef = null;
     _target = null;
     _address = null;
@@ -783,11 +1023,14 @@ class _DriveViewState extends State<DriveView>
   Widget build(BuildContext context) {
     final origin = _origin;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Drive'),
-        backgroundColor: _accent,
-        foregroundColor: Colors.white,
-      ),
+      // While driving the screen is the map itself, like a navigation app: banner on top, bar below.
+      appBar: _driveRef != null
+          ? null
+          : AppBar(
+              title: const Text('Drive'),
+              backgroundColor: _accent,
+              foregroundColor: Colors.white,
+            ),
       body: origin == null
           ? Center(
               child: _busy
@@ -799,7 +1042,7 @@ class _DriveViewState extends State<DriveView>
             )
           : Column(
               children: [
-                if (_target != null || _destination != null)
+                if (_driveRef == null && (_target != null || _destination != null))
                   Padding(
                     padding: const EdgeInsets.fromLTRB(10, 2, 10, 2),
                     child: Column(
@@ -832,10 +1075,17 @@ class _DriveViewState extends State<DriveView>
                     options: MapOptions(
                       initialCenter: origin,
                       initialZoom: 14,
+                      interactionOptions: const InteractionOptions(
+                        flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                      ),
                       onTap: (_, point) => _busy ? null : _tap(point),
                       // Dragging the map by hand stops following, like Google Maps.
                       onPositionChanged: (_, byGesture) {
-                        if (byGesture && _follow) setState(() => _follow = false);
+                        if (byGesture && _follow) {
+                          setState(() => _follow = false);
+                          // While driving the map keeps its turn; Re-center brings the lock back.
+                          if (_driveRef == null && _map.camera.rotation != 0) _map.rotate(0);
+                        }
                       },
                     ),
                     children: [
@@ -876,6 +1126,7 @@ class _DriveViewState extends State<DriveView>
                           markers: [
                             for (final b in _nearby)
                               Marker(
+                                rotate: true,
                                 point: LatLng(
                                   (b['lat'] as num).toDouble(),
                                   (b['lng'] as num).toDouble(),
@@ -917,28 +1168,28 @@ class _DriveViewState extends State<DriveView>
                         markers: [
                           Marker(
                             point: origin,
+                            rotate: true,
                             width: 72,
                             height: 72,
                             child: Stack(alignment: Alignment.center, children: [
-                              CustomPaint(size: const Size(72, 72), painter: _MyLocationPainter(_heading, _pulse, showDot: _driveRef == null)),
-                              // While driving, the dot becomes a motorcycle.
+                              CustomPaint(size: const Size(72, 72), painter: _MyLocationPainter(_rotated ? 0 : _heading, _pulse, showDot: _driveRef == null)),
+                              // While driving, the dot becomes a navigation arrow: forward is up while the map is turned, else it follows the heading.
                               if (_driveRef != null)
-                                Container(
-                                  width: 34,
-                                  height: 34,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF1A73E8),
-                                    shape: BoxShape.circle,
-                                    border: Border.all(color: Colors.white, width: 2.5),
-                                    boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 4)],
+                                Transform.rotate(
+                                  angle: (_rotated ? 0 : (_heading ?? 0)) * math.pi / 180,
+                                  child: const Icon(
+                                    Icons.navigation,
+                                    size: 46,
+                                    color: Color(0xFF1A73E8),
+                                    shadows: [Shadow(color: Colors.white, blurRadius: 8), Shadow(color: Colors.black54, blurRadius: 4)],
                                   ),
-                                  child: const Icon(Icons.two_wheeler, color: Colors.white, size: 20),
                                 ),
                             ]),
                           ),
                           if (_destination != null)
                             Marker(
                               point: _destination!,
+                              rotate: true,
                               width: 44,
                               height: 44,
                               alignment: Alignment.topCenter,
@@ -950,6 +1201,28 @@ class _DriveViewState extends State<DriveView>
                             ),
                         ],
                       ),
+                      if (_driveRef != null) _navBanner(origin),
+                      // Panned away while driving: a Re-center pill brings the lock back, like Google Maps.
+                      if (_driveRef != null && !_follow)
+                        Align(
+                          alignment: Alignment.bottomCenter,
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.white,
+                                foregroundColor: const Color(0xFF1A73E8),
+                                elevation: 4,
+                                shape: const StadiumBorder(),
+                                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                                textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                              ),
+                              onPressed: _recenter,
+                              icon: const Icon(Icons.navigation, size: 18),
+                              label: const Text('Re-center'),
+                            ),
+                          ),
+                        ),
                       if (_searchOpen && _driveRef == null)
                         Align(
                           alignment: Alignment.topCenter,
@@ -1002,7 +1275,7 @@ class _DriveViewState extends State<DriveView>
                         Align(
                           alignment: Alignment.topCenter,
                           child: Card(
-                            margin: EdgeInsets.fromLTRB(8, _searchOpen && _driveRef == null ? 60 : 8, 8, 8),
+                            margin: EdgeInsets.fromLTRB(8, _driveRef != null ? 150 : (_searchOpen ? 60 : 8), 8, 8),
                             child: Padding(
                               padding: const EdgeInsets.fromLTRB(10, 2, 0, 0),
                               child: Column(
@@ -1077,13 +1350,42 @@ class _DriveViewState extends State<DriveView>
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              if (_driveRef != null) ...[
+                                FloatingActionButton.small(
+                                  heroTag: null,
+                                  tooltip: 'Open in Google Maps',
+                                  shape: const CircleBorder(),
+                                  backgroundColor: _fabBg,
+                                  foregroundColor: _fabFg,
+                                  onPressed: _navigate,
+                                  child: const Icon(Icons.map_rounded),
+                                ),
+                                const SizedBox(height: 8),
+                                FloatingActionButton.small(
+                                  heroTag: null,
+                                  tooltip: _headingUp ? 'Facing up. Tap for north-up' : 'North-up. Tap to face up',
+                                  shape: const CircleBorder(),
+                                  backgroundColor: _headingUp ? _accent : _fabBg,
+                                  foregroundColor: _headingUp ? Colors.white : _fabFg,
+                                  onPressed: () {
+                                    setState(() => _headingUp = !_headingUp);
+                                    if (_headingUp && _follow && _heading != null) {
+                                      _map.rotate(-_heading!);
+                                    } else {
+                                      _map.rotate(0);
+                                    }
+                                  },
+                                  child: const Icon(Icons.explore),
+                                ),
+                                const SizedBox(height: 8),
+                              ],
                               if (_driveRef == null) ...[
                                 FloatingActionButton.small(
                                   heroTag: null,
                                   tooltip: 'Search a place or borrower',
                                   shape: const CircleBorder(),
-                                  backgroundColor: _searchOpen ? _accent : Colors.white,
-                                  foregroundColor: _searchOpen ? Colors.white : _accent,
+                                  backgroundColor: _searchOpen ? _accent : _fabBg,
+                                  foregroundColor: _searchOpen ? Colors.white : _fabFg,
                                   onPressed: _busy ? null : () => setState(() => _searchOpen = !_searchOpen),
                                   child: const Icon(Icons.search),
                                 ),
@@ -1098,10 +1400,10 @@ class _DriveViewState extends State<DriveView>
                                 shape: const CircleBorder(),
                                 backgroundColor: _showNearby
                                     ? _accent
-                                    : Colors.white,
+                                    : _fabBg,
                                 foregroundColor: _showNearby
                                     ? Colors.white
-                                    : _accent,
+                                    : _fabFg,
                                 onPressed: _busy
                                     ? null
                                     : () => _setNearby(!_showNearby),
@@ -1119,8 +1421,8 @@ class _DriveViewState extends State<DriveView>
                                   heroTag: null,
                                   tooltip: 'My visit logs',
                                   shape: const CircleBorder(),
-                                  backgroundColor: Colors.white,
-                                  foregroundColor: _accent,
+                                  backgroundColor: _fabBg,
+                                  foregroundColor: _fabFg,
                                   onPressed: () => showVisitSyncPanel(context),
                                   child: Badge(
                                     isLabelVisible:
@@ -1143,11 +1445,13 @@ class _DriveViewState extends State<DriveView>
                                     : 'Follow my location',
                                 backgroundColor: _follow
                                     ? const Color(0xFF1A73E8)
-                                    : Colors.white,
+                                    : _fabBg,
                                 foregroundColor: _follow
                                     ? Colors.white
-                                    : const Color(0xFF1A73E8),
-                                onPressed: _busy
+                                    : (_driveRef != null ? Colors.white : const Color(0xFF1A73E8)),
+                                onPressed: _driveRef != null
+                                    ? _recenter
+                                    : _busy
                                     ? null
                                     : (_follow
                                           ? () =>
@@ -1175,8 +1479,8 @@ class _DriveViewState extends State<DriveView>
   }
 
   Widget _panel() {
+    if (_driveRef != null) return _drivingBar();
     final e = _estimate;
-    final driving = _driveRef != null;
     final style = ElevatedButton.styleFrom(
       backgroundColor: _accent,
       foregroundColor: Colors.white,
@@ -1226,7 +1530,7 @@ class _DriveViewState extends State<DriveView>
                 ],
               ),
             ),
-            if (e == null && !driving)
+            if (e == null)
               const Padding(
                 padding: EdgeInsets.only(bottom: 4),
                 child: Text(
@@ -1235,8 +1539,7 @@ class _DriveViewState extends State<DriveView>
                   style: TextStyle(fontSize: 9, color: Color(0xFF64748B)),
                 ),
               ),
-            if (!driving)
-              Row(children: [
+            Row(children: [
                   Expanded(
                     child: ElevatedButton.icon(
                       style: style,
@@ -1259,38 +1562,148 @@ class _DriveViewState extends State<DriveView>
                     ),
                   ),
                 ])
-            else ...[
-              ElevatedButton.icon(
-                style: style,
-                onPressed: _busy ? null : _arrive,
-                icon: const Icon(Icons.where_to_vote_rounded),
-                label: const Text("I've Arrived"),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Top card like Google Maps: arrow, distance to the next manoeuvre, what to do, and a "Then" hint.
+  Widget _navBanner(LatLng here) {
+    final hasSteps = _steps.isNotEmpty;
+    final st = hasSteps ? _steps[_stepIdx] : null;
+    final toNext = hasSteps && _stepIdx > 0 ? _metres(here, _stepAt(_stepIdx)) : null;
+    final label = (_target?['label'] ?? _address ?? 'destination') as String;
+    final text = st != null ? _stepText(st) : 'Head to $label';
+    final next = hasSteps && _stepIdx + 1 < _steps.length ? _steps[_stepIdx + 1] : null;
+    const teal = Color(0xFF00605A);
+
+    return Align(
+      alignment: Alignment.topCenter,
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              decoration: BoxDecoration(
+                color: teal,
+                borderRadius: BorderRadius.vertical(top: const Radius.circular(18), bottom: Radius.circular(next == null ? 18 : 0)),
+                boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 8)],
               ),
-              const SizedBox(height: 6),
-              Row(
+              child: Row(
                 children: [
+                  Icon(st != null ? _stepIcon(st) : Icons.straight, color: Colors.white, size: 44),
+                  const SizedBox(width: 14),
                   Expanded(
-                    child: ElevatedButton.icon(
-                      style: style.copyWith(backgroundColor: const WidgetStatePropertyAll(Color(0xFF1A73E8))),
-                      onPressed: _navigate,
-                      icon: const Icon(Icons.map_rounded, size: 18),
-                      label: const Text('Open Google Maps'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      style: style.copyWith(backgroundColor: WidgetStatePropertyAll(Colors.red.shade600)),
-                      onPressed: _busy ? null : _cancelRide,
-                      icon: const Icon(Icons.cancel_rounded, size: 18),
-                      label: const Text('Cancel ride'),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (toNext != null)
+                          Text(_fmtDist(toNext), style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w700)),
+                        Text(
+                          text,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: Colors.white, fontSize: toNext != null ? 16 : 26, fontWeight: toNext != null ? FontWeight.w500 : FontWeight.w700),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-            ],
+            ),
+            if (next != null)
+              Container(
+                margin: const EdgeInsets.only(left: 10),
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+                decoration: const BoxDecoration(
+                  color: Color(0xFF004A45),
+                  borderRadius: BorderRadius.vertical(bottom: Radius.circular(16)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Then', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)),
+                    const SizedBox(width: 10),
+                    Icon(_stepIcon(next), color: Colors.white, size: 26),
+                  ],
+                ),
+              ),
           ],
-        ],
+        ),
+      ),
+    );
+  }
+
+  /// Dark bottom bar like Google Maps: close, minutes left, distance and arrival time, and the arrive button.
+  Widget _drivingBar() {
+    final here = _origin;
+    final left = here == null ? 0.0 : _remainingM(here);
+    final mins = _routeM > 0 && _routeS > 0 ? math.max(1, (_routeS * (left / _routeM) / 60).round()) : null;
+    final eta = mins == null ? null : DateFormat('h:mm a').format(DateTime.now().add(Duration(minutes: mins)));
+
+    Widget round(IconData icon, VoidCallback? onTap, {Color? fill, String? tip}) => Tooltip(
+          message: tip ?? '',
+          child: InkResponse(
+            onTap: onTap,
+            child: Container(
+              width: 54,
+              height: 54,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: fill,
+                border: fill == null ? Border.all(color: Colors.white54, width: 1.5) : null,
+              ),
+              child: Icon(icon, color: Colors.white, size: 28),
+            ),
+          ),
+        );
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: Color(0xFF111111),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_busy) const LinearProgressIndicator(minHeight: 2),
+            Container(
+              width: 36,
+              height: 4,
+              margin: const EdgeInsets.only(top: 8),
+              decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Row(
+                children: [
+                  round(Icons.close, _busy ? null : _cancelRide, tip: 'Cancel ride'),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        Text(mins == null ? _fmtDist(left) : '$mins min',
+                            style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w600)),
+                        Text(
+                          mins == null ? 'Straight line' : '${_fmtDist(left)}  •  $eta',
+                          style: const TextStyle(color: Colors.white70, fontSize: 14),
+                        ),
+                      ],
+                    ),
+                  ),
+                  round(Icons.check_rounded, _busy ? null : _arrive, fill: const Color(0xFF1A73E8), tip: "I've arrived"),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

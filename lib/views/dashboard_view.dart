@@ -192,9 +192,9 @@ class _DashboardViewState extends State<DashboardView> {
           const SizedBox(height: 12),
           // Drive is the main action for collectors on the road, so it gets the top, full-width spot.
           InkWell(
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const DriveView()),
-            ),
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const DriveView())),
             borderRadius: BorderRadius.circular(14),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -213,8 +213,13 @@ class _DashboardViewState extends State<DashboardView> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'DRIVE',
-                          style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900, letterSpacing: 0.5),
+                          'Field Driving',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.5,
+                          ),
                         ),
                         Text(
                           'Route, km & gas pay',
@@ -223,7 +228,11 @@ class _DashboardViewState extends State<DashboardView> {
                       ],
                     ),
                   ),
-                  Icon(Icons.chevron_right_rounded, color: Colors.white, size: 28),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: Colors.white,
+                    size: 28,
+                  ),
                 ],
               ),
             ),

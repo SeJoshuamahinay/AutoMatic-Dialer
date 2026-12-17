@@ -11,12 +11,18 @@ import '../../blocs/tracking/tracking_state.dart';
 /// Wi-Fi to mobile data). Only warn once the problem has lasted this long.
 const _showAfter = Duration(seconds: 10);
 
+/// Once shown, the card stays this long, fades away, and comes back after
+/// [_returnAfter] if the problem is still there.
+const _visibleFor = Duration(seconds: 2);
+const _returnAfter = Duration(seconds: 30);
+
 enum _Warning { none, noInternet, noRealtimeServer }
 
 /// Pops a persistent warning card over the whole app while the phone has no
 /// internet, or has internet but is not connected to the realtime (Reverb)
-/// server. It can't be dismissed and closes by itself once the connection is
-/// back. It does not block the screen, so calls can still be made.
+/// server. It fades away after 2 s and returns every 30 s while the problem
+/// lasts, and is gone for good once the connection is back. It does not block
+/// the screen, so calls can still be made.
 class ConnectionWarningOverlay extends StatefulWidget {
   final Widget child;
 
@@ -31,6 +37,8 @@ class _ConnectionWarningOverlayState extends State<ConnectionWarningOverlay> {
   bool _hasNetwork = true;
   bool _socketDown = false;
   Timer? _debounce;
+  Timer? _cycle; // hides the card after 2 s, then brings it back after 30 s
+  bool _visible = false;
   _Warning _shown = _Warning.none;
   // Keeps the card's text while it slides out after the warning clears.
   _Warning _lastShown = _Warning.none;
@@ -48,6 +56,7 @@ class _ConnectionWarningOverlayState extends State<ConnectionWarningOverlay> {
   void dispose() {
     _connectivitySub?.cancel();
     _debounce?.cancel();
+    _cycle?.cancel();
     super.dispose();
   }
 
@@ -77,19 +86,45 @@ class _ConnectionWarningOverlayState extends State<ConnectionWarningOverlay> {
     if (current == _Warning.none) {
       _debounce?.cancel();
       _debounce = null;
-      if (_shown != _Warning.none) setState(() => _shown = _Warning.none);
+      _cycle?.cancel();
+      _cycle = null;
+      if (_shown != _Warning.none || _visible) {
+        setState(() {
+          _shown = _Warning.none;
+          _visible = false;
+        });
+      }
       return;
     }
 
-    // Already showing a warning: switch to the new one straight away.
+    // A different problem than the one shown: show the new one straight away.
     if (_shown != _Warning.none) {
-      if (_shown != current) setState(() => _shown = current);
+      if (_shown != current) {
+        setState(() => _shown = current);
+        _popUp();
+      }
       return;
     }
 
     _debounce ??= Timer(_showAfter, () {
       _debounce = null;
-      if (mounted && _current != _Warning.none) setState(() => _shown = _current);
+      if (!mounted || _current == _Warning.none) return;
+      setState(() => _shown = _current);
+      _popUp();
+    });
+  }
+
+  /// Show the card for [_visibleFor], fade it away, then bring it back after
+  /// [_returnAfter] for as long as the problem lasts.
+  void _popUp() {
+    _cycle?.cancel();
+    setState(() => _visible = true);
+    _cycle = Timer(_visibleFor, () {
+      if (!mounted) return;
+      setState(() => _visible = false);
+      _cycle = Timer(_returnAfter, () {
+        if (mounted && _current != _Warning.none) _popUp();
+      });
     });
   }
 
@@ -110,11 +145,18 @@ class _ConnectionWarningOverlayState extends State<ConnectionWarningOverlay> {
             width: MediaQuery.sizeOf(context).width / 2,
             top: MediaQuery.of(context).padding.top + 6,
             // Slides in from the right edge; 1.2 widths parks it fully off-screen.
-            child: AnimatedSlide(
-              offset: _shown == _Warning.none ? const Offset(1.2, 0) : Offset.zero,
-              duration: const Duration(milliseconds: 250),
-              curve: Curves.easeOutCubic,
-              child: _WarningCard(warning: _lastShown),
+            child: IgnorePointer(
+              ignoring: !_visible,
+              child: AnimatedOpacity(
+                opacity: _visible ? 1 : 0,
+                duration: const Duration(milliseconds: 400),
+                child: AnimatedSlide(
+                  offset: _visible ? Offset.zero : const Offset(1.2, 0),
+                  duration: const Duration(milliseconds: 400),
+                  curve: Curves.easeOutCubic,
+                  child: _WarningCard(warning: _lastShown),
+                ),
+              ),
             ),
           ),
         ],
