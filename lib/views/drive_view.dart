@@ -150,6 +150,7 @@ class _DriveViewState extends State<DriveView>
     await _guard(() async {
       _userId = (await SharedPrefsStorageService.getUserSession())?.userId;
       if (_userId == null) throw Exception('User session missing. Please log in again.');
+      await _loadSaved();
 
       final saved = (await SharedPreferences.getInstance()).getString(
         _prefsKey,
@@ -432,6 +433,18 @@ class _DriveViewState extends State<DriveView>
       _estimate = data;
       _route = _points(data['geometry'] as Map<String, dynamic>?);
     });
+    // Zoom out so the whole trip is on screen: you, the route, and the destination.
+    final here = _origin;
+    if (mounted && request == _request && here != null) {
+      setState(() => _follow = false);
+      _map.fitCamera(
+        CameraFit.bounds(
+          bounds: LatLngBounds.fromPoints([here, point, ..._route]),
+          padding: const EdgeInsets.fromLTRB(40, 110, 40, 60),
+          maxZoom: 17,
+        ),
+      );
+    }
   }
 
   // A bare tap drops an old place-search label (it no longer matches the pin); a borrower stays the target.
@@ -702,6 +715,136 @@ class _DriveViewState extends State<DriveView>
     _map.move(point, 15);
     if (precision != 'address') _snack('Approximate pin. Tap the map if the house is somewhere else.');
     await _pick(point);
+  }
+
+  // Saved places live on this phone, per user. Nothing goes to Symphony.
+  List<Map<String, dynamic>> _saved = [];
+
+  String get _savedKey => 'drive_saved_places_$_userId';
+
+  Future<void> _loadSaved() async {
+    final raw = (await SharedPreferences.getInstance()).getString(_savedKey);
+    _saved = raw == null
+        ? []
+        : [for (final e in jsonDecode(raw) as List<dynamic>) Map<String, dynamic>.from(e as Map)];
+  }
+
+  Future<void> _storeSaved() async =>
+      (await SharedPreferences.getInstance()).setString(_savedKey, jsonEncode(_saved));
+
+  IconData _savedIcon(String name) => switch (name.toLowerCase()) {
+        'home' => Icons.home_rounded,
+        'work' => Icons.work_rounded,
+        _ => Icons.star_rounded,
+      };
+
+  /// The list of saved places; tapping one sets it as the destination.
+  Future<void> _openSaved() async {
+    final picked = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, update) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.5),
+            child: _saved.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text('No saved places yet. Choose a destination, then tap the star on the "Going to" card.', textAlign: TextAlign.center),
+                  )
+                : ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final place in _saved)
+                        ListTile(
+                          dense: true,
+                          leading: Icon(_savedIcon('${place['name']}'), color: _accent),
+                          title: Text('${place['name']}'),
+                          subtitle: Text(
+                            [if ((place['address'] as String?)?.isNotEmpty ?? false) place['address'], _coords(place)].join('\n'),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 10),
+                          ),
+                          trailing: IconButton(
+                            tooltip: 'Remove',
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () async {
+                              _saved.remove(place);
+                              await _storeSaved();
+                              update(() {});
+                            },
+                          ),
+                          onTap: () => Navigator.of(sheet).pop(place),
+                        ),
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    await _useSaved(picked);
+  }
+
+  /// Sets a saved place as the destination (list or quick chip).
+  Future<void> _useSaved(Map<String, dynamic> place) async {
+    if (_driveRef != null) return;
+    _target = {'label': place['name']};
+    final point = LatLng((place['lat'] as num).toDouble(), (place['lng'] as num).toDouble());
+    _map.move(point, 15);
+    await _pick(point);
+  }
+
+  String _coords(Map<String, dynamic> p) =>
+      '${(p['lat'] as num).toStringAsFixed(6)}, ${(p['lng'] as num).toStringAsFixed(6)}';
+
+  /// Names the chosen destination: quick Home / Work chips, or any name.
+  Future<void> _savePlace() async {
+    final dest = _destination;
+    if (dest == null) return;
+    var name = '';
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => Padding(
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(sheet).viewInsets.bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Save place as', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+            Text(
+              'Pin: ${dest.latitude.toStringAsFixed(6)}, ${dest.longitude.toStringAsFixed(6)}',
+              style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+            ),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, children: [
+              for (final n in const ['Home', 'Work'])
+                ActionChip(avatar: Icon(_savedIcon(n), size: 16), label: Text(n), onPressed: () => Navigator.of(sheet).pop(n)),
+            ]),
+            const SizedBox(height: 8),
+            TextField(
+              decoration: const InputDecoration(isDense: true, hintText: 'Or type a name', border: OutlineInputBorder()),
+              textInputAction: TextInputAction.done,
+              onChanged: (v) => name = v,
+              onSubmitted: (v) => Navigator.of(sheet).pop(v),
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(onPressed: () => Navigator.of(sheet).pop(name), child: const Text('Save')),
+            ),
+          ],
+        ),
+      ),
+    );
+    final label = chosen?.trim() ?? '';
+    if (label.isEmpty || !mounted) return;
+    // Same name replaces the old place, so "Home" always means one spot.
+    _saved.removeWhere((p) => '${p['name']}'.toLowerCase() == label.toLowerCase());
+    _saved.insert(0, {'name': label, 'lat': dest.latitude, 'lng': dest.longitude, 'address': _address});
+    await _storeSaved();
+    _snack('Saved "$label".');
   }
 
   // Where the collector is right now, by name (barangay and city), to list the borrowers around them first.
@@ -1044,8 +1187,9 @@ class _DriveViewState extends State<DriveView>
               children: [
                 if (_driveRef == null && (_target != null || _destination != null))
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 2, 10, 2),
-                    child: Column(
+                    padding: const EdgeInsets.fromLTRB(10, 2, 4, 2),
+                    child: Row(children: [
+                      Expanded(child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
@@ -1067,7 +1211,16 @@ class _DriveViewState extends State<DriveView>
                             style: const TextStyle(fontSize: 8, color: Color(0xFF64748B)),
                           ),
                       ],
-                    ),
+                    )),
+                      if (_destination != null)
+                        IconButton(
+                          tooltip: 'Save place',
+                          visualDensity: VisualDensity.compact,
+                          iconSize: 20,
+                          onPressed: _busy ? null : _savePlace,
+                          icon: const Icon(Icons.star_border_rounded, color: Color(0xFFF59E0B)),
+                        ),
+                    ]),
                   ),
                 Expanded(
                   child: FlutterMap(
@@ -1248,6 +1401,17 @@ class _DriveViewState extends State<DriveView>
                                         hintText: 'Search a place or landmark',
                                       ),
                                     ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Saved places',
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: _busy
+                                        ? null
+                                        : () {
+                                            setState(() => _searchOpen = false);
+                                            _openSaved();
+                                          },
+                                    icon: const Icon(Icons.star_rounded, color: Color(0xFFF59E0B)),
                                   ),
                                   IconButton(
                                     tooltip: 'My borrowers',
@@ -1497,13 +1661,35 @@ class _DriveViewState extends State<DriveView>
         children: [
           if (_busy) const LinearProgressIndicator(),
           if (e == null && _destination == null)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 6),
-              child: Text(
-                'Tap the map to choose where you are going.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11),
-              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Text(
+                  'Tap the map to choose where you are going.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 11),
+                ),
+                if (_saved.isNotEmpty)
+                  SizedBox(
+                    height: 36,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.only(top: 4),
+                      children: [
+                        for (final place in _saved)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ActionChip(
+                              visualDensity: VisualDensity.compact,
+                              avatar: Icon(_savedIcon('${place['name']}'), size: 14, color: _accent),
+                              label: Text('${place['name']}', style: const TextStyle(fontSize: 11)),
+                              onPressed: _busy ? null : () => _useSaved(place),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+              ]),
             )
           else ...[
             Padding(
