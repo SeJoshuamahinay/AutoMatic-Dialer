@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:lenderly_dialer/commons/models/loan_models.dart';
 import 'package:lenderly_dialer/commons/utils/gesture_error_handler.dart';
 import 'package:lenderly_dialer/views/bucket_view.dart';

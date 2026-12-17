@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
@@ -640,7 +640,7 @@ class _FollowUpFormViewState extends State<FollowUpFormView> {
         _label('LAFU Subject'),
         DropdownButtonFormField<String>(
           key: ValueKey(_attemptResult), // reset when the branch changes
-          value: subjects.contains(_subject) ? _subject : null,
+          initialValue: subjects.contains(_subject) ? _subject : null,
           isExpanded: true,
           decoration: _input(hint: 'Select a subject', field: 'subject'),
           items: subjects
@@ -1016,7 +1016,7 @@ class _FollowUpFormViewState extends State<FollowUpFormView> {
                 const SizedBox(height: 14),
                 _label('Payment Method'),
                 DropdownButtonFormField<String>(
-                  value: _modeOfPayment,
+                  initialValue: _modeOfPayment,
                   isExpanded: true,
                   decoration: _input(
                     hint: 'Select payment method',

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:lenderly_dialer/views/main_navigation_view.dart';
 import '../blocs/dialer/dialer_bloc.dart';

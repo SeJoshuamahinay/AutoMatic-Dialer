@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:lenderly_dialer/blocs/borrower_contact/borrower_contact_bloc.dart';
 import 'package:lenderly_dialer/blocs/borrower_contact/borrower_contact_event.dart';

@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
@@ -882,7 +882,7 @@ class _VisitationRequestViewState extends State<VisitationRequestView> {
                     ],
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: _selectedType,
+                      initialValue: _selectedType,
                       isExpanded: true,
                       decoration: const InputDecoration(
                         labelText: 'Visitation Type',
@@ -934,7 +934,7 @@ class _VisitationRequestViewState extends State<VisitationRequestView> {
                     ],
                     const SizedBox(height: 12),
                     DropdownButtonFormField<bool>(
-                      value: _verificationResult,
+                      initialValue: _verificationResult,
                       decoration: InputDecoration(
                         labelText: 'Verification Result ($_verificationLabel)',
                         border: const OutlineInputBorder(),
@@ -964,7 +964,7 @@ class _VisitationRequestViewState extends State<VisitationRequestView> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: _primaryReasons.contains(_selectedPrimaryReason)
+                      initialValue: _primaryReasons.contains(_selectedPrimaryReason)
                           ? _selectedPrimaryReason
                           : null,
                       isExpanded: true,
@@ -1124,7 +1124,7 @@ class _VisitationRequestViewState extends State<VisitationRequestView> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<int>(
-                      value: _selectedCountryId,
+                      initialValue: _selectedCountryId,
                       isExpanded: true,
                       decoration: InputDecoration(
                         labelText: 'Country',

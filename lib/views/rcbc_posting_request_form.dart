@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:lenderly_dialer/commons/services/api_client.dart';
@@ -409,23 +409,25 @@ class _RcbcPostingRequestFormState extends State<RcbcPostingRequestForm> {
 
     showDialog(
       context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Select Schedule'),
-        children: _schedules.map((s) {
-          final dueDate = _fmtDate(s.dueDate);
-          return RadioListTile<_ScheduleItem>(
-            title: Text('Due: $dueDate'),
-            subtitle: Text(
-              'Amount: ${_fmtAmount(s.repayment)}  •  ${s.status ?? '—'}',
-            ),
-            value: s,
-            groupValue: _selectedSchedule,
-            onChanged: (v) {
-              Navigator.of(ctx).pop();
-              if (v != null) setState(() => _selectedSchedule = v);
-            },
-          );
-        }).toList(),
+      builder: (ctx) => RadioGroup<_ScheduleItem>(
+        groupValue: _selectedSchedule,
+        onChanged: (v) {
+          Navigator.of(ctx).pop();
+          if (v != null) setState(() => _selectedSchedule = v);
+        },
+        child: SimpleDialog(
+          title: const Text('Select Schedule'),
+          children: _schedules.map((s) {
+            final dueDate = _fmtDate(s.dueDate);
+            return RadioListTile<_ScheduleItem>(
+              title: Text('Due: $dueDate'),
+              subtitle: Text(
+                'Amount: ${_fmtAmount(s.repayment)}  •  ${s.status ?? '—'}',
+              ),
+              value: s,
+            );
+          }).toList(),
+        ),
       ),
     );
   }
@@ -892,7 +894,7 @@ class _RcbcPostingRequestFormState extends State<RcbcPostingRequestForm> {
                   value: _multipleLoanRepayment,
                   onChanged: (v) => setState(() => _multipleLoanRepayment = v),
                   contentPadding: EdgeInsets.zero,
-                  activeColor: _accentColor,
+                  activeThumbColor: _accentColor,
                 ),
                 if (_multipleLoanRepayment) ...[
                   const SizedBox(height: 8),

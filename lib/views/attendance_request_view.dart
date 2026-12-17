@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
@@ -314,7 +314,7 @@ class _AttendanceRequestViewState extends State<AttendanceRequestView> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
-            value: _attendanceType,
+            initialValue: _attendanceType,
             decoration: const InputDecoration(
               labelText: 'Attendance Type',
               border: OutlineInputBorder(),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:lenderly_dialer/commons/utils/database_seeder.dart';
 import 'package:lenderly_dialer/commons/services/shared_prefs_storage_service.dart';
 

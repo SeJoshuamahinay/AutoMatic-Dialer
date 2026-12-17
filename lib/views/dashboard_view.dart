@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
@@ -703,7 +703,7 @@ class _DashboardViewState extends State<DashboardView> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: attendanceType,
+                      initialValue: attendanceType,
                       decoration: const InputDecoration(
                         labelText: 'Attendance Type',
                         border: OutlineInputBorder(),
@@ -862,7 +862,7 @@ class _DashboardViewState extends State<DashboardView> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: attendanceType,
+                      initialValue: attendanceType,
                       decoration: const InputDecoration(
                         labelText: 'Attendance Type',
                         border: OutlineInputBorder(),
