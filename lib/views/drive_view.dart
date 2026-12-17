@@ -124,6 +124,12 @@ class _DriveViewState extends State<DriveView>
     }
   }
 
+  /// Zoom buttons. Keeps the current centre, so a locked map stays locked on you.
+  void _zoomBy(double step) {
+    final cam = _map.camera;
+    _map.move(cam.center, (cam.zoom + step).clamp(3.0, 19.0));
+  }
+
   /// Google Maps' Re-center: lock the map back onto you, close up, turned to your heading.
   void _recenter() {
     final here = _origin;
@@ -1355,6 +1361,37 @@ class _DriveViewState extends State<DriveView>
                         ],
                       ),
                       if (_driveRef != null) _navBanner(origin),
+                      // Zoom buttons, bottom left.
+                      Align(
+                        alignment: Alignment.bottomLeft,
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(12, 12, 12, _driveRef != null ? 16 : 36),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              FloatingActionButton.small(
+                                heroTag: null,
+                                tooltip: 'Zoom in',
+                                shape: const CircleBorder(),
+                                backgroundColor: _fabBg,
+                                foregroundColor: _fabFg,
+                                onPressed: () => _zoomBy(1),
+                                child: const Icon(Icons.add),
+                              ),
+                              const SizedBox(height: 8),
+                              FloatingActionButton.small(
+                                heroTag: null,
+                                tooltip: 'Zoom out',
+                                shape: const CircleBorder(),
+                                backgroundColor: _fabBg,
+                                foregroundColor: _fabFg,
+                                onPressed: () => _zoomBy(-1),
+                                child: const Icon(Icons.remove),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                       // Panned away while driving: a Re-center pill brings the lock back, like Google Maps.
                       if (_driveRef != null && !_follow)
                         Align(
