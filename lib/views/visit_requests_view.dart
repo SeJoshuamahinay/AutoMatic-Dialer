@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:lenderly_dialer/commons/models/visit_request_model.dart';
 import 'package:lenderly_dialer/commons/services/shared_prefs_storage_service.dart';
 import 'package:lenderly_dialer/commons/services/visit_request_service.dart';
+import 'package:lenderly_dialer/commons/widgets/visit_sync_panel.dart';
 import 'package:lenderly_dialer/views/visitation_request_view.dart';
 
 /// CI / visit requests assigned to the collector from Symphony. Start one when heading
@@ -128,6 +129,7 @@ class _VisitRequestsViewState extends State<VisitRequestsView> {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('CI Requests'),
+          actions: const [VisitSyncButton()],
           backgroundColor: _accent,
           foregroundColor: Colors.white,
           bottom: TabBar(

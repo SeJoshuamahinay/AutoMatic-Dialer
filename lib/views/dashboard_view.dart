@@ -19,6 +19,7 @@ import 'package:lenderly_dialer/commons/services/api_client.dart';
 import 'package:lenderly_dialer/commons/services/app_config.dart';
 import 'package:lenderly_dialer/commons/services/environment_config.dart';
 import 'package:lenderly_dialer/commons/services/shared_prefs_storage_service.dart';
+import 'package:lenderly_dialer/commons/widgets/visit_sync_panel.dart';
 import 'package:lenderly_dialer/views/attendance_request_view.dart';
 import 'package:lenderly_dialer/views/reimbursement_view.dart';
 import 'package:lenderly_dialer/views/rcbc_verification_modal.dart';
@@ -971,6 +972,7 @@ class _DashboardViewState extends State<DashboardView> {
         backgroundColor: const Color(0xFF0F3D3E),
         foregroundColor: Colors.white,
         actions: [
+          const VisitSyncButton(),
           BlocBuilder<DashboardBloc, DashboardState>(
             builder: (context, state) => IconButton(
               tooltip: 'Select Date',

@@ -3,13 +3,12 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:lenderly_dialer/commons/models/visit_request_model.dart';
 import 'package:lenderly_dialer/commons/services/api_client.dart';
-import 'package:lenderly_dialer/commons/services/app_config.dart';
-import 'package:lenderly_dialer/commons/services/environment_config.dart';
+import 'package:lenderly_dialer/commons/services/offline_visit_queue.dart';
+import 'package:lenderly_dialer/commons/widgets/visit_sync_panel.dart';
 import 'package:lenderly_dialer/commons/services/shared_prefs_storage_service.dart';
 import 'package:lenderly_dialer/commons/services/visit_request_service.dart';
 
@@ -498,55 +497,6 @@ class _VisitationRequestViewState extends State<VisitationRequestView> {
     }
   }
 
-  String _extractApiMessage(String? bodyText, int statusCode, String fallback) {
-    if (bodyText == null || bodyText.isEmpty) {
-      return '$fallback (HTTP $statusCode)';
-    }
-    try {
-      final body = jsonDecode(bodyText) as Map<String, dynamic>;
-      final errors = body['errors'];
-      if (errors is Map<String, dynamic>) {
-        for (final entry in errors.entries) {
-          final value = entry.value;
-          if (value is List && value.isNotEmpty) {
-            final first = value.first?.toString();
-            if (first != null && first.trim().isNotEmpty) return first;
-          }
-          if (value is String && value.trim().isNotEmpty) return value;
-        }
-      }
-      final msg = body['message']?.toString();
-      if (msg != null && msg.trim().isNotEmpty) return msg;
-    } catch (_) {}
-    return '$fallback (HTTP $statusCode)';
-  }
-
-  Future<http.Response> _postVisitationMultipart(
-    Map<String, String> fields,
-  ) async {
-    final token = await SharedPrefsStorageService.getAuthToken();
-    final uri = Uri.parse(
-      '${EnvironmentConfig.apiBaseUrl}/api/visitation-requests',
-    );
-    final request = http.MultipartRequest('POST', uri)
-      ..headers['Accept'] = 'application/json'
-      ..headers['X-App-Version'] = AppConfig.version
-      ..fields.addAll(fields);
-
-    if (token != null && token.isNotEmpty) {
-      request.headers['Authorization'] = 'Bearer $token';
-    }
-
-    if (_attachment != null) {
-      request.files.add(
-        await http.MultipartFile.fromPath('attachment', _attachment!.path),
-      );
-    }
-
-    final response = await request.send();
-    return http.Response.fromStream(response);
-  }
-
   Future<void> _loadUser() async {
     final session = await SharedPrefsStorageService.getUserSession();
     if (!mounted) return;
@@ -698,85 +648,65 @@ class _VisitationRequestViewState extends State<VisitationRequestView> {
       return;
     }
 
-    final payload = <String, dynamic>{
-      'user_id': _userId,
-      'borrower_id': borrowerId,
-      'visitation_type': _selectedType,
-      // Keep backend field names exactly as provided.
-      'longitute': double.parse(_longitudeCtrl.text.trim()),
-      'lattitude': double.parse(_latitudeCtrl.text.trim()),
-      'visited_at': _visitedAt.toIso8601String(),
-      if (_remarksCtrl.text.trim().isNotEmpty)
-        'remarks': _remarksCtrl.text.trim(),
-      if (_verificationResult != null)
-        'verification_result': _verificationResult,
-      if ((_selectedPrimaryReason ?? '').trim().isNotEmpty)
-        'primary_reason': _selectedPrimaryReason,
-      if (_verificationResult == false || _fraudFlag) 'fraud_flag': _fraudFlag,
-      if ((_countryById(_selectedCountryId)?.name ?? '').isNotEmpty)
-        'country': _countryById(_selectedCountryId)!.name,
-      if (_regionCtrl.text.trim().isNotEmpty) 'region': _regionCtrl.text.trim(),
-      if (_cityCtrl.text.trim().isNotEmpty) 'city': _cityCtrl.text.trim(),
-      if (_brgyCtrl.text.trim().isNotEmpty) 'brgy': _brgyCtrl.text.trim(),
-      if (_houseNumberCtrl.text.trim().isNotEmpty)
-        'house_number': _houseNumberCtrl.text.trim(),
-    };
-
     setState(() => _isSubmitting = true);
     try {
-      final response = _attachment == null
-          ? await ApiClient.post('/api/visitation-requests', body: payload)
-          : await _postVisitationMultipart({
-              'user_id': _userId.toString(),
-              if (borrowerId != null) 'borrower_id': borrowerId.toString(),
-              'visitation_type': _selectedType!,
-              'longitute': _longitudeCtrl.text.trim(),
-              'lattitude': _latitudeCtrl.text.trim(),
-              'visited_at': _visitedAt.toIso8601String(),
-              if (_remarksCtrl.text.trim().isNotEmpty)
-                'remarks': _remarksCtrl.text.trim(),
-              if (_verificationResult != null)
-                'verification_result': _verificationResult! ? '1' : '0',
-              if ((_selectedPrimaryReason ?? '').trim().isNotEmpty)
-                'primary_reason': _selectedPrimaryReason!,
-              if (_verificationResult == false || _fraudFlag)
-                'fraud_flag': _fraudFlag ? '1' : '0',
-              if ((_countryById(_selectedCountryId)?.name ?? '').isNotEmpty)
-                'country': _countryById(_selectedCountryId)!.name,
-              if (_regionCtrl.text.trim().isNotEmpty)
-                'region': _regionCtrl.text.trim(),
-              if (_cityCtrl.text.trim().isNotEmpty)
-                'city': _cityCtrl.text.trim(),
-              if (_brgyCtrl.text.trim().isNotEmpty)
-                'brgy': _brgyCtrl.text.trim(),
-              if (_houseNumberCtrl.text.trim().isNotEmpty)
-                'house_number': _houseNumberCtrl.text.trim(),
-            });
-      final body = response.body.isNotEmpty
-          ? jsonDecode(response.body) as Map<String, dynamic>
-          : <String, dynamic>{};
-
-      if (response.statusCode == 201 || response.statusCode == 200) {
-        if (!mounted) return;
-        _showSnack(
-          (body['message'] ?? 'Visitation request created.').toString(),
-        );
-        Navigator.of(context).pop(true);
-        return;
-      }
-
-      final err = _extractApiMessage(
-        response.body,
-        response.statusCode,
-        'Failed to create visitation request.',
+      final result = await OfflineVisitQueue.instance.submit(
+        endpoint: '/api/visitation-requests',
+        isRequestFindings: false,
+        attachmentSourcePath: _attachment!.path,
+        title: _selectedBorrowerName?.trim().isNotEmpty == true
+            ? _selectedBorrowerName!
+            : (borrowerId != null ? 'Borrower #$borrowerId' : 'Visitation'),
+        subtitle: _selectedType!,
+        fields: {
+          'user_id': _userId.toString(),
+          if (borrowerId != null) 'borrower_id': borrowerId.toString(),
+          'visitation_type': _selectedType!,
+          'longitute': _longitudeCtrl.text.trim(),
+          'lattitude': _latitudeCtrl.text.trim(),
+          'visited_at': _visitedAt.toIso8601String(),
+          if (_remarksCtrl.text.trim().isNotEmpty)
+            'remarks': _remarksCtrl.text.trim(),
+          if (_verificationResult != null)
+            'verification_result': _verificationResult! ? '1' : '0',
+          if ((_selectedPrimaryReason ?? '').trim().isNotEmpty)
+            'primary_reason': _selectedPrimaryReason!,
+          if (_verificationResult == false || _fraudFlag)
+            'fraud_flag': _fraudFlag ? '1' : '0',
+          if ((_countryById(_selectedCountryId)?.name ?? '').isNotEmpty)
+            'country': _countryById(_selectedCountryId)!.name,
+          if (_regionCtrl.text.trim().isNotEmpty)
+            'region': _regionCtrl.text.trim(),
+          if (_cityCtrl.text.trim().isNotEmpty)
+            'city': _cityCtrl.text.trim(),
+          if (_brgyCtrl.text.trim().isNotEmpty)
+            'brgy': _brgyCtrl.text.trim(),
+          if (_houseNumberCtrl.text.trim().isNotEmpty)
+            'house_number': _houseNumberCtrl.text.trim(),
+        },
       );
-      _showSnack(err, isError: true);
+      _finishSubmit(result, 'Visitation request created.');
     } catch (e) {
       _showSnack('Submit failed: $e', isError: true);
     } finally {
       if (mounted) {
         setState(() => _isSubmitting = false);
       }
+    }
+  }
+
+  /// Synced: done. Queued: saved on the device and uploaded later. Rejected: stay on the form.
+  void _finishSubmit(SubmitResult result, String successMessage) {
+    if (!mounted) return;
+    switch (result.outcome) {
+      case SubmitOutcome.synced:
+        _showSnack(successMessage);
+        Navigator.of(context).pop(true);
+      case SubmitOutcome.queued:
+        _showSnack('Slow or no connection. Saved on this device and will sync automatically. See the sync icon.');
+        Navigator.of(context).pop(true);
+      case SubmitOutcome.rejected:
+        _showSnack(result.message ?? 'Submission was rejected.', isError: true);
     }
   }
 
@@ -792,8 +722,12 @@ class _VisitationRequestViewState extends State<VisitationRequestView> {
     final request = widget.visitRequest!;
     setState(() => _isSubmitting = true);
     try {
-      final response = await ApiClient.postMultipart(
-        VisitRequestService.completeEndpoint(request.id),
+      final result = await OfflineVisitQueue.instance.submit(
+        endpoint: VisitRequestService.completeEndpoint(request.id),
+        isRequestFindings: true,
+        attachmentSourcePath: _attachment!.path,
+        title: request.borrowerName,
+        subtitle: '${request.type} findings${request.loanNumber != null ? ' · ${request.loanNumber}' : ''}',
         fields: {
           'user_id': _userId.toString(),
           'longitude': _longitudeCtrl.text.trim(),
@@ -809,17 +743,8 @@ class _VisitationRequestViewState extends State<VisitationRequestView> {
           if (_brgyCtrl.text.trim().isNotEmpty) 'brgy': _brgyCtrl.text.trim(),
           if (_houseNumberCtrl.text.trim().isNotEmpty) 'house_number': _houseNumberCtrl.text.trim(),
         },
-        files: [await http.MultipartFile.fromPath('attachment', _attachment!.path)],
       );
-
-      if (response.statusCode == 200) {
-        if (!mounted) return;
-        final body = jsonDecode(response.body) as Map<String, dynamic>;
-        _showSnack((body['message'] ?? 'Findings submitted.').toString());
-        Navigator.of(context).pop(true);
-        return;
-      }
-      _showSnack(_extractApiMessage(response.body, response.statusCode, 'Failed to submit findings.'), isError: true);
+      _finishSubmit(result, 'Findings submitted.');
     } catch (e) {
       _showSnack('Submit failed: $e', isError: true);
     } finally {
@@ -834,6 +759,7 @@ class _VisitationRequestViewState extends State<VisitationRequestView> {
         title: Text(_isRequestMode ? '${widget.visitRequest!.type} Findings' : 'Visitation Request'),
         backgroundColor: const Color(0xFF0F3D3E),
         foregroundColor: Colors.white,
+        actions: const [VisitSyncButton()],
       ),
       body: SafeArea(
         child: _isLoadingUser

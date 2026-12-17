@@ -1,5 +1,8 @@
 import 'dart:convert';
 
+import 'package:uuid/uuid.dart';
+import 'package:lenderly_dialer/commons/services/offline_visit_queue.dart';
+import 'package:lenderly_dialer/commons/widgets/visit_sync_panel.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
@@ -32,7 +35,8 @@ class _DriveViewState extends State<DriveView> {
   LatLng? _destination;
   List<LatLng> _route = const [];
   Map<String, dynamic>? _estimate;
-  int? _driveId;
+  // The drive's client_uuid (or a numeric id from an older saved drive). Symphony accepts either.
+  String? _driveRef;
   // Who or what the pin is for: {label, borrower_id?, loan_id?}. Null for a bare map tap.
   Map<String, dynamic>? _target;
   // Street address of the pin, looked up from its lat/lng.
@@ -100,18 +104,6 @@ class _DriveViewState extends State<DriveView> {
     }
   }
 
-  Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body) async {
-    final response = await ApiClient.post('$_base$path', body: {'user_id': _userId, ...body});
-    Map<String, dynamic> json = const {};
-    try {
-      json = jsonDecode(response.body) as Map<String, dynamic>;
-    } catch (_) {}
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception(json['message'] ?? 'Request failed (HTTP ${response.statusCode})');
-    }
-    return json['data'] as Map<String, dynamic>;
-  }
-
   /// Preview only, straight from OSRM for speed. Symphony recomputes km and pay at Start Driving.
   Future<Map<String, dynamic>> _preview() async {
     if (_config == null) {
@@ -157,7 +149,7 @@ class _DriveViewState extends State<DriveView> {
       ];
 
   void _applyDrive(Map<String, dynamic> drive) {
-    _driveId = drive['id'] as int;
+    _driveRef = (drive['client_uuid'] ?? drive['id']).toString();
     _target = drive['target'] as Map<String, dynamic>?;
     _address = drive['address'] as String?;
     _destination = LatLng((drive['dest_lat'] as num).toDouble(), (drive['dest_lng'] as num).toDouble());
@@ -166,7 +158,7 @@ class _DriveViewState extends State<DriveView> {
   }
 
   Future<void> _pick(LatLng point) async {
-    if (_driveId != null) return;
+    if (_driveRef != null) return;
     final request = ++_request;
     setState(() {
       _destination = point;
@@ -190,7 +182,7 @@ class _DriveViewState extends State<DriveView> {
 
   // A bare tap drops an old place-search label (it no longer matches the pin); a borrower stays the target.
   void _tap(LatLng point) {
-    if (_driveId != null) return;
+    if (_driveRef != null) return;
     if (_target?['borrower_id'] == null) _target = null;
     _pick(point);
   }
@@ -199,10 +191,44 @@ class _DriveViewState extends State<DriveView> {
         _origin = await _currentLocation();
         var label = (_target?['label'] ?? _address) as String?;
         if (label != null && label.length > 250) label = label.substring(0, 250);
-        final drive = await _post('', {..._trip(), if (label != null) 'destination_label': label});
-        final shown = (_estimate?['gas_cost'] as num?)?.toStringAsFixed(2);
-        final locked = (drive['gas_cost'] as num).toStringAsFixed(2);
-        if (shown != locked) _snack('Gas pay locked at ₱$locked.');
+
+        // Saved on the phone first; it reaches Symphony now, or later if the connection is slow or gone.
+        final ref = const Uuid().v4();
+        final item = await OfflineVisitQueue.instance.enqueueJson(
+          endpoint: _base,
+          id: ref,
+          title: (_target?['label'] ?? label ?? 'Drive') as String,
+          subtitle: 'Start driving',
+          body: {
+            'user_id': _userId,
+            ..._trip(),
+            if (label != null) 'destination_label': label,
+            'client_uuid': ref,
+            'started_at': DateTime.now().toUtc().toIso8601String(),
+            if (_target?['loan_id'] != null) 'loan_id': _target!['loan_id'],
+          },
+        );
+        if (item.status == QueuedVisitStatus.failed) throw Exception(item.error ?? 'Could not start the drive.');
+
+        final Map<String, dynamic> drive;
+        if (item.status == QueuedVisitStatus.synced && item.result != null) {
+          drive = {...item.result!, 'geometry': _estimate?['geometry']};
+          final shown = (_estimate?['gas_cost'] as num?)?.toStringAsFixed(2);
+          final locked = (drive['gas_cost'] as num).toStringAsFixed(2);
+          if (shown != locked) _snack('Gas pay locked at ₱$locked.');
+        } else {
+          // Offline: the drive runs from the phone. Km and pay are worked out and locked when it syncs.
+          drive = {
+            'client_uuid': ref,
+            'dest_lat': _destination!.latitude,
+            'dest_lng': _destination!.longitude,
+            'geometry': _estimate?['geometry'],
+            'distance_km': _estimate?['distance_km'],
+            'duration_min': _estimate?['duration_min'],
+            'gas_cost': _estimate?['gas_cost'],
+          };
+          _snack('No connection. Drive saved on this phone and will sync automatically.');
+        }
         drive['target'] = _target;
         drive['address'] = _address;
         _applyDrive(drive);
@@ -223,7 +249,25 @@ class _DriveViewState extends State<DriveView> {
   Future<void> _arrive() => _guard(() async {
         final here = await _currentLocation();
         _origin = here;
-        await _post('/$_driveId/arrive', {'latitude': here.latitude, 'longitude': here.longitude});
+        // Same 100 m rule Symphony applies, so it also answers while offline.
+        final meters = Geolocator.distanceBetween(here.latitude, here.longitude, _destination!.latitude, _destination!.longitude);
+        if (meters > 100) {
+          throw Exception('You are ${meters.round()} m from the destination. Move within 100 m and try again.');
+        }
+        final item = await OfflineVisitQueue.instance.enqueueJson(
+          endpoint: '$_base/$_driveRef/arrive',
+          parentId: _driveRef,
+          title: (_target?['label'] ?? _address ?? 'Drive') as String,
+          subtitle: 'Arrived',
+          body: {
+            'user_id': _userId,
+            'latitude': here.latitude,
+            'longitude': here.longitude,
+            'arrived_at': DateTime.now().toUtc().toIso8601String(),
+          },
+        );
+        if (item.status == QueuedVisitStatus.failed) throw Exception(item.error ?? 'Arrival was not accepted.');
+        if (item.status == QueuedVisitStatus.pending) _snack('No connection. Arrival saved on this phone and will confirm automatically.');
         final target = _target;
         await _clear();
         _snack('Arrival confirmed. Please file the visitation form.');
@@ -377,7 +421,7 @@ class _DriveViewState extends State<DriveView> {
 
   Future<void> _clear() async {
     await (await SharedPreferences.getInstance()).remove(_prefsKey);
-    _driveId = null;
+    _driveRef = null;
     _target = null;
     _address = null;
     _destination = null;
@@ -404,7 +448,7 @@ class _DriveViewState extends State<DriveView> {
                   : ElevatedButton(onPressed: _init, child: const Text('Retry location')),
             )
           : Column(children: [
-              if (_driveId == null)
+              if (_driveRef == null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                   child: Row(children: [
@@ -477,20 +521,34 @@ class _DriveViewState extends State<DriveView> {
                   alignment: Alignment.bottomRight,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 12, 12, 36),
-                    child: FloatingActionButton.small(
-                      tooltip: 'My location',
-                      shape: const CircleBorder(),
-                      backgroundColor: Colors.white,
-                      foregroundColor: _accent,
-                      onPressed: _busy ? null : _locateMe,
-                      child: const Icon(Icons.my_location),
-                    ),
-                  ),
-                ),
-                SafeArea(
-                  child: SimpleAttributionLayer.singleLink(
-                    text: '© OpenStreetMap contributors',
-                    showFlutterMapPrefix: true,
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      // My visitation case logs, with their sync status.
+                      ListenableBuilder(
+                        listenable: OfflineVisitQueue.instance,
+                        builder: (context, _) => FloatingActionButton.small(
+                          heroTag: null,
+                          tooltip: 'My visit logs',
+                          shape: const CircleBorder(),
+                          backgroundColor: Colors.white,
+                          foregroundColor: _accent,
+                          onPressed: () => showVisitSyncPanel(context),
+                          child: Badge(
+                            isLabelVisible: OfflineVisitQueue.instance.unsyncedCount > 0,
+                            label: Text('${OfflineVisitQueue.instance.unsyncedCount}'),
+                            child: const Icon(Icons.list_alt),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      FloatingActionButton.small(
+                        tooltip: 'My location',
+                        shape: const CircleBorder(),
+                        backgroundColor: Colors.white,
+                        foregroundColor: _accent,
+                        onPressed: _busy ? null : _locateMe,
+                        child: const Icon(Icons.my_location),
+                      ),
+                    ]),
                   ),
                 ),
               ],
@@ -502,7 +560,7 @@ class _DriveViewState extends State<DriveView> {
 
   Widget _panel() {
     final e = _estimate;
-    final driving = _driveId != null;
+    final driving = _driveRef != null;
     final style = ElevatedButton.styleFrom(
       backgroundColor: _accent,
       foregroundColor: Colors.white,
@@ -516,7 +574,7 @@ class _DriveViewState extends State<DriveView> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (_busy) const LinearProgressIndicator(),
-          if (e == null)
+          if (e == null && _destination == null)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 12),
               child: Text('Tap the map to choose where you are going.', textAlign: TextAlign.center),
@@ -527,12 +585,21 @@ class _DriveViewState extends State<DriveView> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  _stat('Distance', '${e['distance_km']} km'),
-                  _stat('Time', '${e['duration_min']} min'),
-                  _stat('Gas pay', '₱${(e['gas_cost'] as num).toStringAsFixed(2)}'),
+                  _stat('Distance', e?['distance_km'] == null ? '—' : '${e!['distance_km']} km'),
+                  _stat('Time', e?['duration_min'] == null ? '—' : '${e!['duration_min']} min'),
+                  _stat('Gas pay', e?['gas_cost'] == null ? '—' : '₱${(e!['gas_cost'] as num).toStringAsFixed(2)}'),
                 ],
               ),
             ),
+            if (e == null && !driving)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'Estimate unavailable (no connection). You can still start; km and pay are worked out when it syncs.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                ),
+              ),
             if (!driving)
               ElevatedButton.icon(
                 style: style,

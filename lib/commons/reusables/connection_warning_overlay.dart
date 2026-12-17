@@ -32,6 +32,8 @@ class _ConnectionWarningOverlayState extends State<ConnectionWarningOverlay> {
   bool _socketDown = false;
   Timer? _debounce;
   _Warning _shown = _Warning.none;
+  // Keeps the card's text while it slides out after the warning clears.
+  _Warning _lastShown = _Warning.none;
 
   @override
   void initState() {
@@ -93,6 +95,7 @@ class _ConnectionWarningOverlayState extends State<ConnectionWarningOverlay> {
 
   @override
   Widget build(BuildContext context) {
+    if (_shown != _Warning.none) _lastShown = _shown;
     return BlocListener<TrackingBloc, TrackingState>(
       listener: (context, state) {
         _socketDown = _isSocketDown(state);
@@ -101,13 +104,19 @@ class _ConnectionWarningOverlayState extends State<ConnectionWarningOverlay> {
       child: Stack(
         children: [
           widget.child,
-          if (_shown != _Warning.none)
-            Positioned(
-              left: 12,
-              right: 12,
-              top: MediaQuery.of(context).padding.top + 6,
-              child: _WarningCard(warning: _shown),
+          // Always in the tree (parked off-screen) so the first warning also animates in.
+          Positioned(
+            right: 12,
+            width: MediaQuery.sizeOf(context).width / 2,
+            top: MediaQuery.of(context).padding.top + 6,
+            // Slides in from the right edge; 1.2 widths parks it fully off-screen.
+            child: AnimatedSlide(
+              offset: _shown == _Warning.none ? const Offset(1.2, 0) : Offset.zero,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOutCubic,
+              child: _WarningCard(warning: _lastShown),
             ),
+          ),
         ],
       ),
     );
@@ -143,7 +152,7 @@ class _WarningCard extends StatelessWidget {
                 noInternet
                     ? 'No internet. Data will sync when back online.'
                     : 'Server disconnected. Reconnecting…',
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: Colors.white,

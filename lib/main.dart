@@ -12,6 +12,7 @@ import 'blocs/tracking/tracking_event.dart';
 import 'commons/reusables/app_lifecycle_guard.dart';
 import 'commons/reusables/connection_warning_overlay.dart';
 import 'commons/services/environment_config.dart';
+import 'commons/services/offline_visit_queue.dart';
 import 'commons/services/shared_prefs_storage_service.dart';
 import 'commons/services/api_client.dart';
 import 'views/auth_wrapper.dart';
@@ -75,6 +76,9 @@ void main() async {
 
     // Initialize SharedPreferences for authentication storage
     await SharedPrefsStorageService.initialize();
+
+    // Offline visit logs: reload what is still unsynced and retry it.
+    await OfflineVisitQueue.instance.init();
 
     if (EnvironmentConfig.enableLogging) {}
   } catch (e) {
