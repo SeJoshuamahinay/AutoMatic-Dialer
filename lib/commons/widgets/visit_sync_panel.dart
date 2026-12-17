@@ -208,7 +208,8 @@ class _VisitSyncPanel extends StatelessWidget {
   Widget _driveTile(Map<String, dynamic> r) {
     final status = (r['status'] ?? '') as String;
     final pay = (r['gas_cost'] as num?)?.toStringAsFixed(2);
-    return _shell(Colors.green.shade700, 'Synced', [
+    final held = r['review_status'] == 'held';
+    return _shell(held ? Colors.red.shade700 : Colors.green.shade700, held ? 'On hold' : 'Synced', [
       Text((r['borrower'] ?? r['destination'] ?? 'Drive') as String, style: const TextStyle(fontWeight: FontWeight.w600)),
       Text(
         '${status.isEmpty ? '' : '${status[0].toUpperCase()}${status.substring(1)} · '}${r['distance_km'] ?? '—'} km${pay == null ? '' : ' · ₱$pay'}',

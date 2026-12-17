@@ -22,7 +22,6 @@ import 'package:lenderly_dialer/commons/services/shared_prefs_storage_service.da
 import 'package:lenderly_dialer/commons/widgets/visit_sync_panel.dart';
 import 'package:lenderly_dialer/views/attendance_request_view.dart';
 import 'package:lenderly_dialer/views/reimbursement_view.dart';
-import 'package:lenderly_dialer/views/rcbc_verification_modal.dart';
 import 'package:lenderly_dialer/views/visitation_request_view.dart';
 import 'package:lenderly_dialer/views/visit_requests_view.dart';
 import 'package:lenderly_dialer/views/rcbc_posting_request_view.dart';
@@ -191,6 +190,45 @@ class _DashboardViewState extends State<DashboardView> {
             style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
           ),
           const SizedBox(height: 12),
+          // Drive is the main action for collectors on the road, so it gets the top, full-width spot.
+          InkWell(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const DriveView()),
+            ),
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF1677FF), Color(0xFF0B4FB3)],
+                ),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.two_wheeler, color: Colors.white, size: 34),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'DRIVE',
+                          style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900, letterSpacing: 0.5),
+                        ),
+                        Text(
+                          'Route, km & gas pay',
+                          style: TextStyle(color: Colors.white70, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right_rounded, color: Colors.white, size: 28),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
           GridView.count(
             crossAxisCount: 2,
             crossAxisSpacing: 10,
@@ -230,29 +268,11 @@ class _DashboardViewState extends State<DashboardView> {
                 ),
               ),
               _quickActionCard(
-                title: 'Drive',
-                subtitle: 'Route, km & gas pay',
-                icon: Icons.alt_route_rounded,
-                color: const Color(0xFF1677FF),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const DriveView()),
-                ),
-              ),
-              _quickActionCard(
                 title: 'Reimbursements',
                 subtitle: 'Create & track requests',
                 icon: Icons.receipt_long,
                 color: const Color(0xFF8B5CF6),
                 onTap: _openReimbursementPage,
-              ),
-              _quickActionCard(
-                title: 'Payment Verification',
-                subtitle: 'Verify payments',
-                icon: Icons.account_balance,
-                color: const Color.fromARGB(255, 23, 40, 234),
-                onTap: () {
-                  RcbcVerificationModal.show(context);
-                },
               ),
               _quickActionCard(
                 title: 'Posting Request',
