@@ -167,7 +167,7 @@ class _DriveViewState extends State<DriveView>
 
       final prefs = await SharedPreferences.getInstance();
       _showNearby = prefs.getBool('drive_nearby_show') ?? false;
-      _radiusKm = prefs.getDouble('drive_nearby_radius') ?? 5;
+      _radiusKm = (prefs.getDouble('drive_nearby_radius') ?? 5).clamp(1.0, 100.0);
       if (_showNearby) unawaited(_loadNearby());
       _startLive();
     });
@@ -1517,9 +1517,9 @@ class _DriveViewState extends State<DriveView>
                                       ),
                                     ),
                                     child: Slider(
-                                      min: 0.5,
-                                      max: 25,
-                                      divisions: 49,
+                                      min: 1,
+                                      max: 100,
+                                      divisions: 99,
                                       value: _radiusKm,
                                       label:
                                           '${_radiusKm.toStringAsFixed(1)} km',
