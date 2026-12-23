@@ -661,6 +661,7 @@ class _VisitationRequestViewState extends State<VisitationRequestView> {
         fields: {
           'user_id': _userId.toString(),
           if (borrowerId != null) 'borrower_id': borrowerId.toString(),
+          if (borrowerId != null && _selectedLoanId != null) 'loan_id': _selectedLoanId.toString(),
           'visitation_type': _selectedType!,
           'longitute': _longitudeCtrl.text.trim(),
           'lattitude': _latitudeCtrl.text.trim(),

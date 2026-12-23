@@ -25,6 +25,9 @@ class TrackingActive extends TrackingState {
   /// Whether the GPS timer is running (admin or working hours started it).
   final bool reporting;
 
+  /// Whether Symphony has live tracking on. Off means locate-on-request only.
+  final bool liveEnabled;
+
   /// When the last location reached the server.
   final DateTime? lastUploadAt;
 
@@ -35,6 +38,7 @@ class TrackingActive extends TrackingState {
     this.intervalSeconds,
     this.socketConnected = false,
     this.reporting = false,
+    this.liveEnabled = true,
     this.lastUploadAt,
     this.error,
   });
@@ -44,6 +48,7 @@ class TrackingActive extends TrackingState {
         intervalSeconds ?? -1,
         socketConnected,
         reporting,
+        liveEnabled,
         lastUploadAt?.millisecondsSinceEpoch ?? -1,
         error ?? '',
       ];

@@ -41,7 +41,7 @@ class TrackingSocketService {
   void Function(int intervalSeconds)? onStartTracking;
   void Function(int intervalSeconds)? onChangeInterval;
   void Function(String requestId)? onRequestLocation;
-  void Function()? onStopTracking;
+  void Function(bool live)? onStopTracking;
   void Function()? onStopService;
   void Function()? onRequestLogs;
   void Function(bool connected)? onConnectionStateChange;
@@ -76,6 +76,9 @@ class TrackingSocketService {
 
     try {
       _channel = WebSocketChannel.connect(uri);
+      // A failed connect also fails `ready`; the stream's onError below already handles it, so swallow this copy
+      // instead of letting it surface as an unhandled exception.
+      _channel!.ready.catchError((_) {});
       _subscription = _channel!.stream.listen(
         _handleMessage,
         onDone: () {
@@ -187,8 +190,10 @@ class TrackingSocketService {
         break;
 
       case 'stop_tracking':
-        TrackingLog.info(_tag, 'received stop_tracking');
-        onStopTracking?.call();
+        // live=false: live tracking was switched off, not just stopped for the day.
+        final live = (jsonDecode(message['data'] as String? ?? '{}') as Map<String, dynamic>)['live'] != false;
+        TrackingLog.info(_tag, 'received stop_tracking, live=$live');
+        onStopTracking?.call(live);
         break;
 
       case 'request_logs':

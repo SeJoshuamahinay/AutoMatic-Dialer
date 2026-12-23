@@ -41,6 +41,7 @@ class TrackingBloc extends Bloc<TrackingEvent, TrackingState> {
       intervalSeconds: status.intervalSeconds,
       socketConnected: status.socketConnected,
       reporting: status.reporting,
+      liveEnabled: status.liveEnabled,
       lastUploadAt: status.lastUploadAt,
       error: status.error,
     ));

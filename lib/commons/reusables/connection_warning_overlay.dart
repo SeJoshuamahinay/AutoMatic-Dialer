@@ -68,7 +68,8 @@ class _ConnectionWarningOverlayState extends State<ConnectionWarningOverlay> {
   /// The socket only matters while tracking runs (logged in). Permission
   /// errors and logged-out states are not a server problem.
   bool _isSocketDown(TrackingState state) {
-    if (state is TrackingActive) return !state.socketConnected;
+    // Live tracking off: the realtime link is only for Locate now, so a drop is not worth a warning.
+    if (state is TrackingActive) return state.liveEnabled && !state.socketConnected;
     if (state is TrackingStarting) return true;
     return false;
   }

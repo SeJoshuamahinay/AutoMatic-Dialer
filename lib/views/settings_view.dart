@@ -359,9 +359,12 @@ class _SettingsViewState extends State<SettingsView> {
                   );
                 } else if (isActive) {
                   final wsConnected = state.socketConnected;
-                  final base = state.reporting && interval != null
-                      ? 'Reporting every ${_formatInterval(interval)}'
-                      : 'Waiting for working hours or admin';
+                  final live = state.liveEnabled;
+                  final base = !live
+                      ? 'Live tracking is disabled. Your location is sent only when requested'
+                      : state.reporting && interval != null
+                          ? 'Reporting every ${_formatInterval(interval)}'
+                          : 'Waiting for working hours or admin';
                   final lastUpload = state.lastUploadAt;
                   final lastSent = lastUpload == null
                       ? ''
@@ -370,18 +373,22 @@ class _SettingsViewState extends State<SettingsView> {
                       (wsConnected
                           ? '$base • server connected$lastSent'
                           : '$base • reconnecting to server…$lastSent');
-                  iconColor = wsConnected ? Colors.green : Colors.orange;
+                  // Live tracking disabled is not a fault: grey "Disabled", never an orange "Offline".
+                  final ok = !live || wsConnected;
+                  final tone = !live ? Colors.grey : (wsConnected ? Colors.green : Colors.orange);
+                  iconColor = tone;
                   trailing = Chip(
                     avatar: Icon(
-                      wsConnected ? Icons.cloud_done : Icons.cloud_off,
+                      !live ? Icons.location_disabled : (wsConnected ? Icons.cloud_done : Icons.cloud_off),
                       size: 16,
-                      color: wsConnected ? Colors.green : Colors.orange,
+                      color: tone,
                     ),
-                    label: Text(wsConnected ? 'Live' : 'Offline'),
-                    backgroundColor:
-                        wsConnected ? const Color(0xFFE6F4EA) : const Color(0xFFFDF0E3),
+                    label: Text(!live ? 'Disabled' : (ok ? 'Live' : 'Offline')),
+                    backgroundColor: !live
+                        ? const Color(0xFFEFEFEF)
+                        : (wsConnected ? const Color(0xFFE6F4EA) : const Color(0xFFFDF0E3)),
                     labelStyle: TextStyle(
-                      color: wsConnected ? Colors.green : Colors.orange,
+                      color: tone,
                       fontWeight: FontWeight.w600,
                     ),
                     visualDensity: VisualDensity.compact,

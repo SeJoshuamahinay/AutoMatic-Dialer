@@ -32,6 +32,7 @@ class TrackingStatus {
   final bool connected;
   final bool socketConnected;
   final bool reporting;
+  final bool liveEnabled;
   final int? intervalSeconds;
   final DateTime? lastUploadAt;
   final String? error;
@@ -40,6 +41,7 @@ class TrackingStatus {
     required this.connected,
     required this.socketConnected,
     required this.reporting,
+    this.liveEnabled = true,
     this.intervalSeconds,
     this.lastUploadAt,
     this.error,
@@ -49,6 +51,7 @@ class TrackingStatus {
         'connected': connected,
         'socket': socketConnected,
         'reporting': reporting,
+        'live': liveEnabled,
         'interval': intervalSeconds,
         'last_upload_at': lastUploadAt?.millisecondsSinceEpoch,
         'error': error,
@@ -61,6 +64,7 @@ class TrackingStatus {
       connected: data['connected'] == true,
       socketConnected: data['socket'] == true,
       reporting: data['reporting'] == true,
+      liveEnabled: data['live'] != false,
       intervalSeconds: data['interval'] as int?,
       lastUploadAt: lastUpload == null ? null : DateTime.fromMillisecondsSinceEpoch(lastUpload),
       error: data['error'] as String?,
@@ -122,6 +126,7 @@ class TrackingTaskHandler extends TaskHandler {
       connected: _service.isTracking,
       socketConnected: _service.isSocketConnected,
       reporting: _service.isReporting,
+      liveEnabled: _service.liveEnabled,
       intervalSeconds: _service.currentInterval,
       lastUploadAt: _service.lastUploadAt,
       error: error ?? _lastError,

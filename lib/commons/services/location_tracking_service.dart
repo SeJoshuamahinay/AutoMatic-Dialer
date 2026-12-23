@@ -56,6 +56,12 @@ class LocationTrackingService {
   /// Whether the live WebSocket (Reverb) is currently connected.
   bool get isSocketConnected => _socketConnected;
 
+  // Whether Symphony has live tracking switched on. Off: no GPS polling here, only on-request fixes
+  // ("Locate now"), a slow check-in, and no warning when the realtime link drops.
+  bool _liveEnabled = true;
+  bool get liveEnabled => _liveEnabled;
+  Timer? _heartbeatTimer;
+
   /// The interval (seconds) the admin last set for this device, or null if the
   /// admin hasn't started a schedule yet. Set by the start_tracking /
   /// change_interval socket commands.
@@ -99,7 +105,8 @@ class LocationTrackingService {
         _currentInterval = interval;
         onStatusChanged?.call();
       }
-      if (data?['tracking_active'] == true && interval != null) {
+      _liveEnabled = data?['live_enabled'] != false;
+      if (_liveEnabled && data?['tracking_active'] == true && interval != null) {
         resumeInterval = interval;
       }
       TrackingLog.info(
@@ -111,10 +118,17 @@ class LocationTrackingService {
       TrackingLog.error(_tag, 'could not read connect response', e, st);
     }
 
-    _socket.onStartTracking = (interval) => startLocationSchedule(interval);
+    // A start command means live tracking was switched on after we connected.
+    _socket.onStartTracking = (interval) {
+      _liveEnabled = true;
+      startLocationSchedule(interval);
+    };
     _socket.onChangeInterval = (interval) => startLocationSchedule(interval);
     _socket.onRequestLocation = (_) => getAndUploadLocation();
-    _socket.onStopTracking = stopLocationSchedule;
+    _socket.onStopTracking = (live) {
+      if (!live) _liveEnabled = false;
+      stopLocationSchedule();
+    };
     _socket.onStopService = onStopServiceRequested ?? stop;
     _socket.onRequestLogs = uploadLogs;
     _socket.onConnectionStateChange = (connected) {
@@ -134,6 +148,14 @@ class LocationTrackingService {
 
     _tracking = true;
 
+    // Always check in every few minutes: it keeps the device online while not polling, and the reply says
+    // whether live tracking is on, which is how a phone with a dead realtime link learns of a change.
+    _startHeartbeat();
+    if (!_liveEnabled) {
+      TrackingLog.info(_tag, 'live tracking is off on the server: no GPS polling, locate-on-request only');
+      onStatusChanged?.call();
+    }
+
     if (resumeInterval != null) {
       TrackingLog.info(_tag, 'resuming schedule from server state, every ${resumeInterval}s');
       startLocationSchedule(resumeInterval);
@@ -143,8 +165,81 @@ class LocationTrackingService {
     flushPendingLocations();
   }
 
+  /// Every reply from the server says whether live tracking is on. This is how a phone whose realtime link is down
+  /// still finds out that it was switched off (or on): it stops polling and drops the connection warning.
+  void _syncLive(String body, {bool deviceReply = false}) {
+    final Map<String, dynamic> json;
+    try {
+      json = jsonDecode(body) as Map<String, dynamic>;
+    } catch (_) {
+      return;
+    }
+
+    // A status reply also carries this device's tracking state. Follow it when the realtime link is down and
+    // the start / stop command could not arrive.
+    if (deviceReply && json['live_enabled'] == true) {
+      final device = json['data'];
+      if (device is Map) {
+        final active = device['tracking_active'] == true;
+        final interval = (device['tracking_interval'] as num?)?.toInt();
+        if (active && interval != null && !isReporting) {
+          _liveEnabled = true;
+          TrackingLog.info(_tag, 'server says tracking is active, starting (from server reply)');
+          startLocationSchedule(interval);
+          return;
+        }
+        if (!active && isReporting) {
+          TrackingLog.info(_tag, 'server says tracking is stopped, stopping (from server reply)');
+          stopLocationSchedule();
+        }
+      }
+    }
+
+    final live = json['live_enabled'] as bool?;
+    if (live == null || live == _liveEnabled) return;
+    _liveEnabled = live;
+    if (live) {
+      TrackingLog.info(_tag, 'live tracking switched on (from server reply)');
+    } else {
+      TrackingLog.info(_tag, 'live tracking switched off (from server reply)');
+      stopLocationSchedule();
+    }
+    onStatusChanged?.call();
+  }
+
+  /// Check in every few minutes (a tiny request, no GPS fix). It also reports GPS and permission state.
+  void _startHeartbeat() {
+    _heartbeatTimer?.cancel();
+    _lastBeatAt = null;
+    // Every minute while the realtime link is down (it can't deliver changes), every 5 minutes while it is up.
+    _heartbeatTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      final last = _lastBeatAt;
+      if (!_socketConnected || last == null || DateTime.now().difference(last) >= const Duration(minutes: 5)) {
+        _heartbeat();
+      }
+    });
+    _heartbeat();
+  }
+
+  DateTime? _lastBeatAt;
+
+  Future<void> _heartbeat() async {
+    if (_deviceId == null) return;
+    _lastBeatAt = DateTime.now();
+    try {
+      final gps = await Geolocator.isLocationServiceEnabled();
+      final permission = await Geolocator.checkPermission();
+      _lastReportedHealth = null; // send even when unchanged: this is the check-in
+      await _reportHealth(gps, permission);
+    } catch (e) {
+      TrackingLog.warn(_tag, 'check-in failed: $e');
+    }
+  }
+
   Future<void> stop() async {
     TrackingLog.info(_tag, 'stopping');
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
     stopLocationSchedule();
     await _connectivitySubscription?.cancel();
     _connectivitySubscription = null;
@@ -271,6 +366,7 @@ class LocationTrackingService {
         },
       );
       if (response.statusCode == 200) {
+        _syncLive(response.body, deviceReply: true);
         _lastReportedHealth = health;
         TrackingLog.info(_tag, 'health reported: gps=$gpsEnabled, permission=${permission.name}');
       } else {
@@ -309,6 +405,7 @@ class LocationTrackingService {
       );
       if (response.statusCode == 201) {
         TrackingLog.info(_tag, 'uploaded: $latitude, $longitude');
+        _syncLive(response.body);
         _lastUploadAt = DateTime.now();
         onStatusChanged?.call();
         // The server is reachable again, so drain anything queued earlier.
